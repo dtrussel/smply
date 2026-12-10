@@ -1,99 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// \file
-/// `SerialPortTransport` over Win32: `CreateFile` and a `DCB` to configure the
-/// port, one I/O thread waiting on overlapped reads and writes and a wake-up
-/// event.
+/// The Win32 platform of `SerialPortTransport`: `CreateFile` and a `DCB` to
+/// configure the port, one I/O thread waiting on overlapped reads and writes
+/// and a wake-up event.
 ///
-/// **This file mirrors `posix/serial_port_posix.cpp` section for section**, and
-/// should be reviewed against it: that one runs in CI against a
-/// pseudo-terminal; this one is compiled by the `windows-msvc` job and has
-/// never opened a real port (ADR-0020). It is outside clang-tidy and cppcheck,
-/// like `transports/winrt_ble/`, because neither can see a Windows translation
-/// unit from the Linux build they run in; MSVC `/W4 /WX` stands in for them.
+/// Only what needs the operating system is here. The transport itself, the
+/// order `close()` runs in, and what the link counts are in
+/// `serial_link_core.cpp`, shared with `posix/serial_port_posix.cpp` and so
+/// tested in CI through it. This file is compiled by the `windows-msvc` job
+/// and has never opened a real port (ADR-0020). It is outside clang-tidy and
+/// cppcheck, like `transports/winrt_ble/`, because neither can see a Windows
+/// translation unit from the Linux build they run in; MSVC `/W4 /WX` stands
+/// in for them.
 
-#include "serial_port/serial_port_transport.hpp"
-
-#include "serial_port/serial_link.hpp"
+#include "serial_port/serial_link_core.hpp"
 #include "serial_port/serial_port_config.hpp"
-
-#include "common/link_state.hpp"
-#include "common/send_queue.hpp"
+#include "serial_port/serial_port_transport.hpp"
+#include "serial_port/win32/platform_port.hpp"
 
 #include "smply/bytes.hpp"
 #include "smply/error.hpp"
 #include "smply/result.hpp"
-#include "smply/transport.hpp"
-#include "smply/util/dispatcher.hpp"
-
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
 
 #include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstddef>
-#include <cstdint>
 #include <memory>
-#include <mutex>
-#include <optional>
 #include <string>
 #include <system_error>
-#include <thread>
-#include <utility>
-#include <vector>
 
 namespace smply::transport {
-
-/// Everything the adapter owns, split by which thread may touch what. The same
-/// fields as the POSIX `State`, with handles for descriptors.
-struct SerialPortTransport::State
-{
-    // --- client context only, no synchronisation needed ---------------------
-
-    TransportListener* listener = nullptr;
-    LinkState link;
-    std::size_t max_message = 0;
-
-    // --- set once by open(), read-only afterwards ----------------------------
-
-    Dispatcher* inbound = nullptr;
-    HANDLE port = INVALID_HANDLE_VALUE;
-    /// Auto-reset: wakes the I/O thread for a waiting message, or for stop.
-    HANDLE wake = nullptr;
-    /// Manual-reset, one per overlapped direction.
-    HANDLE read_done = nullptr;
-    HANDLE write_done = nullptr;
-
-    // --- shared between the client context and the I/O thread ---------------
-
-    std::atomic<bool> accepting{true};
-    std::atomic<bool> stop{false};
-
-    mutable std::mutex mutex;
-    SendQueue outbound;
-    SerialLinkCounters stats;
-
-    std::thread io;
-
-    // --- the I/O thread only --------------------------------------------------
-
-    SerialInbound rx;
-    std::vector<std::byte> writing;
-    std::size_t written = 0;
-    /// Overlapped buffers must outlive the operation, so they live here rather
-    /// than on the thread's stack.
-    std::array<std::byte, 512> read_buffer{};
-    OVERLAPPED read_op{};
-    OVERLAPPED write_op{};
-    bool read_pending = false;
-    bool write_pending = false;
-};
 
 namespace {
 
@@ -105,11 +43,6 @@ void close_handle(HANDLE& handle, HANDLE empty) noexcept
         static_cast<void>(::CloseHandle(handle));
         handle = empty;
     }
-}
-
-void wake(const State& state) noexcept
-{
-    static_cast<void>(::SetEvent(state.wake));
 }
 
 /// A `GetLastError()` value as the OS diagnostic an `Error` carries (ADR-0026).
@@ -147,127 +80,51 @@ void wake(const State& state) noexcept
     }
 }
 
-/// Stops the thread, joins it, and closes the port. Client context; idempotent.
-/// The same order as the POSIX `shutdown()`, and for the same reasons.
-void shutdown(State& state) noexcept
-{
-    if (!state.link.begin_close()) {
-        return;
-    }
-    state.accepting.store(false, std::memory_order_release);
-    state.stop.store(true, std::memory_order_release);
-    if (state.wake != nullptr) {
-        wake(state);
-    }
-    if (state.io.joinable()) {
-        state.io.join();
-    }
-    {
-        const std::lock_guard<std::mutex> lock{state.mutex};
-        state.outbound.discard_queued();
-    }
-    close_handle(state.port, INVALID_HANDLE_VALUE);
-    close_handle(state.wake, nullptr);
-    close_handle(state.read_done, nullptr);
-    close_handle(state.write_done, nullptr);
-    state.listener = nullptr;
-    state.link.finish_close();
-}
-
-/// Queues one inbound packet for the client context. It arrives already
-/// copied out of the deframer, whose own view dies at its next line (the
-/// borrowed-buffer rule), and the closure takes ownership of that copy.
-void post_packet(const std::shared_ptr<State>& state, std::vector<std::byte> packet)
-{
-    state->inbound->post([state, owned = std::move(packet)] {
-        if (!state->link.may_deliver() || state->listener == nullptr) {
-            return;
-        }
-        state->listener->on_bytes(ConstBytes{owned});
-    });
-}
-
-void post_lost(const std::shared_ptr<State>& state, const Error& error)
-{
-    state->inbound->post([state, error] {
-        if (!state->link.may_deliver()) {
-            return;
-        }
-        TransportListener* listener = state->listener;
-        shutdown(*state);
-        if (listener != nullptr) {
-            listener->on_disconnected(error);
-        }
-    });
-}
-
-void take_next(State& state)
-{
-    const std::lock_guard<std::mutex> lock{state.mutex};
-    std::optional<std::vector<std::byte>> next = state.outbound.next_for_writer();
-    if (next.has_value()) {
-        state.writing = std::move(*next);
-        state.written = 0;
-    }
-}
-
 /// Issues the next overlapped read. \return false when the port has failed.
-[[nodiscard]] bool start_read(State& state) noexcept
+[[nodiscard]] bool start_read(PlatformPort& port) noexcept
 {
-    state.read_op = OVERLAPPED{};
-    state.read_op.hEvent = state.read_done;
-    if (::ReadFile(state.port, state.read_buffer.data(),
-                   static_cast<DWORD>(state.read_buffer.size()), nullptr, &state.read_op) == 0 &&
+    port.read_op = OVERLAPPED{};
+    port.read_op.hEvent = port.read_done;
+    if (::ReadFile(port.port, port.read_buffer.data(), static_cast<DWORD>(port.read_buffer.size()),
+                   nullptr, &port.read_op) == 0 &&
         ::GetLastError() != ERROR_IO_PENDING) {
         return false;
     }
     // Completed or pending, the event is signalled when the result is ready,
     // so both are collected the same way.
-    state.read_pending = true;
+    port.read_pending = true;
     return true;
 }
 
 /// Issues an overlapped write of what is left of the current message.
 [[nodiscard]] bool start_write(State& state) noexcept
 {
+    PlatformPort& port = state.port;
     const std::size_t left = state.writing.size() - state.written;
     const auto chunk = static_cast<DWORD>(std::min<std::size_t>(left, 0x10000U));
-    state.write_op = OVERLAPPED{};
-    state.write_op.hEvent = state.write_done;
-    if (::WriteFile(state.port, state.writing.data() + state.written, chunk, nullptr,
-                    &state.write_op) == 0 &&
+    port.write_op = OVERLAPPED{};
+    port.write_op.hEvent = port.write_done;
+    if (::WriteFile(port.port, state.writing.data() + state.written, chunk, nullptr,
+                    &port.write_op) == 0 &&
         ::GetLastError() != ERROR_IO_PENDING) {
         return false;
     }
-    state.write_pending = true;
+    port.write_pending = true;
     return true;
 }
 
-/// Collects a finished read and posts what it completed.
+/// Collects a finished read and hands what it read to the core.
 [[nodiscard]] bool finish_read(const std::shared_ptr<State>& state)
 {
+    PlatformPort& port = state->port;
     DWORD got = 0;
-    state->read_pending = false;
-    if (::GetOverlappedResult(state->port, &state->read_op, &got, FALSE) == 0) {
+    port.read_pending = false;
+    if (::GetOverlappedResult(port.port, &port.read_op, &got, FALSE) == 0) {
         return false;
     }
     if (got > 0) {
-        const auto count = static_cast<std::size_t>(got);
-        // Counted before anything is posted, as on POSIX: a packet the listener
-        // has seen is always one counters() already shows.
-        std::vector<std::vector<std::byte>> packets;
-        state->rx.feed(ConstBytes{state->read_buffer.data(), count}, [&packets](ConstBytes packet) {
-            packets.emplace_back(packet.begin(), packet.end());
-        });
-        {
-            const std::lock_guard<std::mutex> lock{state->mutex};
-            state->stats.bytes_read += count;
-            state->stats.deframe = state->rx.deframe_counters();
-            state->stats.dropped_lines = state->rx.dropped_lines();
-        }
-        for (std::vector<std::byte>& packet : packets) {
-            post_packet(state, std::move(packet));
-        }
+        link_core::deliver_read(state,
+                                ConstBytes{port.read_buffer.data(), static_cast<std::size_t>(got)});
     }
     // A zero-byte completion is the read timeout expiring with nothing to
     // read (see the COMMTIMEOUTS in open_port()), not an end of file.
@@ -276,99 +133,90 @@ void take_next(State& state)
 
 [[nodiscard]] bool finish_write(State& state)
 {
+    PlatformPort& port = state.port;
     DWORD put = 0;
-    state.write_pending = false;
-    if (::GetOverlappedResult(state.port, &state.write_op, &put, FALSE) == 0) {
+    port.write_pending = false;
+    if (::GetOverlappedResult(port.port, &port.write_op, &put, FALSE) == 0) {
         return false;
     }
-    state.written += static_cast<std::size_t>(put);
-    {
-        const std::lock_guard<std::mutex> lock{state.mutex};
-        state.stats.bytes_written += put;
-    }
-    if (state.written >= state.writing.size()) {
-        state.writing.clear();
-        state.written = 0;
-    }
+    link_core::account_written(state, static_cast<std::size_t>(put));
     return true;
 }
 
 /// Cancels whatever is outstanding and waits for it, so no operation can
 /// write into `State` after the thread has returned.
-void cancel_pending(State& state) noexcept
+void cancel_pending(PlatformPort& port) noexcept
 {
-    if (!state.read_pending && !state.write_pending) {
+    if (!port.read_pending && !port.write_pending) {
         return;
     }
-    static_cast<void>(::CancelIoEx(state.port, nullptr));
+    static_cast<void>(::CancelIoEx(port.port, nullptr));
     DWORD ignored = 0;
-    if (state.read_pending) {
-        static_cast<void>(::GetOverlappedResult(state.port, &state.read_op, &ignored, TRUE));
-        state.read_pending = false;
+    if (port.read_pending) {
+        static_cast<void>(::GetOverlappedResult(port.port, &port.read_op, &ignored, TRUE));
+        port.read_pending = false;
     }
-    if (state.write_pending) {
-        static_cast<void>(::GetOverlappedResult(state.port, &state.write_op, &ignored, TRUE));
-        state.write_pending = false;
+    if (port.write_pending) {
+        static_cast<void>(::GetOverlappedResult(port.port, &port.write_op, &ignored, TRUE));
+        port.write_pending = false;
     }
 }
 
-/// The I/O thread. Exits on `stop`, or after reporting that the port failed.
-void run(const std::shared_ptr<State>& state)
+/// The I/O loop. Returns on `stop`, or after reporting that the port failed.
+void serve(const std::shared_ptr<State>& state)
 {
+    PlatformPort& port = state->port;
     // Each failure below reads GetLastError() straight after the call that
     // failed returned false, before anything else can overwrite it.
-    if (!start_read(*state)) {
-        post_lost(state, lost_error(::GetLastError()));
-        state->accepting.store(false, std::memory_order_release);
+    if (!start_read(port)) {
+        link_core::post_lost(state, lost_error(::GetLastError()));
         return;
     }
     for (;;) {
         if (state->stop.load(std::memory_order_acquire)) {
-            break;
+            return;
         }
         if (state->writing.empty()) {
-            take_next(*state);
+            link_core::take_next(*state);
         }
-        if (!state->writing.empty() && !state->write_pending && !start_write(*state)) {
-            post_lost(state, lost_error(::GetLastError()));
-            break;
+        if (!state->writing.empty() && !port.write_pending && !start_write(*state)) {
+            link_core::post_lost(state, lost_error(::GetLastError()));
+            return;
         }
 
-        std::array<HANDLE, 3> handles{state->wake, state->read_done, state->write_done};
-        const DWORD count = state->write_pending ? 3U : 2U;
+        std::array<HANDLE, 3> handles{port.wake, port.read_done, port.write_done};
+        const DWORD count = port.write_pending ? 3U : 2U;
         const DWORD woke = ::WaitForMultipleObjects(count, handles.data(), FALSE, INFINITE);
         if (woke == WAIT_FAILED) {
-            post_lost(state,
-                      Error{ErrorCode::TransportError, "serial_port: wait failed"}.with_os_error(
-                          win32_error(::GetLastError())));
-            break;
+            link_core::post_lost(
+                state, Error{ErrorCode::TransportError, "serial_port: wait failed"}.with_os_error(
+                           win32_error(::GetLastError())));
+            return;
         }
 
         // Check each direction rather than trusting the index: several may be
         // ready at once, and WaitForMultipleObjects reports only the first.
-        if (state->read_pending && ::WaitForSingleObject(state->read_done, 0) == WAIT_OBJECT_0) {
-            if (!finish_read(state) || !start_read(*state)) {
-                post_lost(state, lost_error(::GetLastError()));
-                break;
+        if (port.read_pending && ::WaitForSingleObject(port.read_done, 0) == WAIT_OBJECT_0) {
+            if (!finish_read(state) || !start_read(port)) {
+                link_core::post_lost(state, lost_error(::GetLastError()));
+                return;
             }
         }
-        if (state->write_pending && ::WaitForSingleObject(state->write_done, 0) == WAIT_OBJECT_0) {
+        if (port.write_pending && ::WaitForSingleObject(port.write_done, 0) == WAIT_OBJECT_0) {
             if (!finish_write(*state)) {
-                post_lost(state, lost_error(::GetLastError()));
-                break;
+                link_core::post_lost(state, lost_error(::GetLastError()));
+                return;
             }
         }
     }
-    cancel_pending(*state);
-    state->accepting.store(false, std::memory_order_release);
 }
 
-[[nodiscard]] Result<void> open_events(State& state)
+[[nodiscard]] Result<void> open_events(PlatformPort& port)
 {
-    state.wake = ::CreateEventW(nullptr, FALSE, FALSE, nullptr);
-    state.read_done = ::CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    state.write_done = ::CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    if (state.wake == nullptr || state.read_done == nullptr || state.write_done == nullptr) {
+    port.wake = ::CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    port.read_done = ::CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    port.write_done = ::CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (port.wake == nullptr || port.read_done == nullptr || port.write_done == nullptr) {
         return fail(Error{ErrorCode::TransportError, "serial_port: cannot create the I/O events"}
                         .with_os_error(win32_error(::GetLastError())));
     }
@@ -391,18 +239,18 @@ void run(const std::shared_ptr<State>& state)
 
 /// Opens and configures the port: 8N1, binary, no software flow control,
 /// timeouts that make an overlapped read return as soon as any byte arrives.
-[[nodiscard]] Result<void> open_port(State& state, const SerialPortConfig& config)
+[[nodiscard]] Result<void> open_port(PlatformPort& port, const SerialPortConfig& config)
 {
-    state.port = ::CreateFileW(device_name(config.path).c_str(), GENERIC_READ | GENERIC_WRITE,
-                               0, // exclusive: only one process may hold a console
-                               nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
-    if (state.port == INVALID_HANDLE_VALUE) {
+    port.port = ::CreateFileW(device_name(config.path).c_str(), GENERIC_READ | GENERIC_WRITE,
+                              0, // exclusive: only one process may hold a console
+                              nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
+    if (port.port == INVALID_HANDLE_VALUE) {
         return fail(open_error(::GetLastError(), "serial_port: cannot open the port"));
     }
 
     DCB dcb{};
     dcb.DCBlength = sizeof(dcb);
-    if (::GetCommState(state.port, &dcb) == 0) {
+    if (::GetCommState(port.port, &dcb) == 0) {
         return fail(open_error(::GetLastError(), "serial_port: not a serial port"));
     }
     dcb.BaudRate = config.baud;
@@ -430,7 +278,7 @@ void run(const std::shared_ptr<State>& state)
     dcb.fInX = FALSE;
     dcb.fNull = FALSE;
     dcb.fAbortOnError = FALSE;
-    if (::SetCommState(state.port, &dcb) == 0) {
+    if (::SetCommState(port.port, &dcb) == 0) {
         return fail(open_error(::GetLastError(), "serial_port: cannot configure the port"));
     }
 
@@ -440,103 +288,46 @@ void run(const std::shared_ptr<State>& state)
     timeouts.ReadIntervalTimeout = MAXDWORD;
     timeouts.ReadTotalTimeoutMultiplier = MAXDWORD;
     timeouts.ReadTotalTimeoutConstant = 1000;
-    if (::SetCommTimeouts(state.port, &timeouts) == 0) {
+    if (::SetCommTimeouts(port.port, &timeouts) == 0) {
         return fail(open_error(::GetLastError(), "serial_port: cannot set the port's timeouts"));
     }
     static_cast<void>(
-        ::PurgeComm(state.port, PURGE_RXCLEAR | PURGE_TXCLEAR | PURGE_RXABORT | PURGE_TXABORT));
+        ::PurgeComm(port.port, PURGE_RXCLEAR | PURGE_TXCLEAR | PURGE_RXABORT | PURGE_TXABORT));
     return {};
 }
 
 } // namespace
 
-// --- SerialPortTransport -----------------------------------------------------
+// --- platform: what the core calls -------------------------------------------
 
-SerialPortTransport::SerialPortTransport(std::shared_ptr<State> state) noexcept
-    : state_{std::move(state)}
-{}
-
-SerialPortTransport::~SerialPortTransport()
+Result<void> platform::open(PlatformPort& port, const SerialPortConfig& config)
 {
-    close();
+    if (Result<void> opened = open_events(port); !opened.has_value()) {
+        return opened;
+    }
+    return open_port(port, config);
 }
 
-Result<std::unique_ptr<SerialPortTransport>>
-SerialPortTransport::open(const SerialPortConfig& config, Dispatcher& inbound)
+void platform::run(const std::shared_ptr<State>& state)
 {
-    if (const Result<void> valid = validate(config); !valid.has_value()) {
-        return fail(valid.error());
-    }
-
-    auto state = std::make_shared<State>();
-    state->inbound = &inbound;
-    state->max_message = config.max_message_size;
-
-    Result<void> opened = open_events(*state);
-    if (opened.has_value()) {
-        opened = open_port(*state, config);
-    }
-    if (!opened.has_value()) {
-        shutdown(*state);
-        return fail(opened.error());
-    }
-
-    state->io = std::thread{[state] { run(state); }};
-    return std::make_unique<SerialPortTransport>(std::move(state));
+    serve(state);
+    // Whatever ended the loop, no overlapped operation may outlive the thread.
+    cancel_pending(state->port);
 }
 
-Result<void> SerialPortTransport::send(ConstBytes message)
+void platform::wake(const PlatformPort& port) noexcept
 {
-    if (!state_->link.may_send() || !state_->accepting.load(std::memory_order_acquire)) {
-        return fail(ErrorCode::Disconnected, "serial_port: the link is closed");
+    if (port.wake != nullptr) {
+        static_cast<void>(::SetEvent(port.wake));
     }
-    if (message.empty()) {
-        return fail(ErrorCode::InvalidArgument, "serial_port: an empty SMP message");
-    }
-    if (message.size() > state_->max_message) {
-        return fail(ErrorCode::MessageTooLarge, "serial_port: beyond the configured cap");
-    }
-
-    std::vector<std::byte> framed = frame_message(message);
-
-    Admission admission = Admission::Busy;
-    {
-        const std::lock_guard<std::mutex> lock{state_->mutex};
-        admission = state_->outbound.offer(std::move(framed));
-    }
-    switch (admission) {
-    case Admission::Busy:
-        return fail(ErrorCode::TransportBusy, "serial_port: two messages are already outbound");
-    case Admission::StartWriter:
-        wake(*state_);
-        return {};
-    case Admission::Queued:
-        return {};
-    }
-    return {};
 }
 
-std::size_t SerialPortTransport::max_message_size() const noexcept
+void platform::release(PlatformPort& port) noexcept
 {
-    return state_->max_message;
-}
-
-void SerialPortTransport::set_listener(TransportListener* listener) noexcept
-{
-    state_->listener = listener;
-}
-
-void SerialPortTransport::close() noexcept
-{
-    shutdown(*state_);
-}
-
-SerialLinkCounters SerialPortTransport::counters() const
-{
-    const std::lock_guard<std::mutex> lock{state_->mutex};
-    SerialLinkCounters out = state_->stats;
-    out.send = state_->outbound.counters();
-    return out;
+    close_handle(port.port, INVALID_HANDLE_VALUE);
+    close_handle(port.wake, nullptr);
+    close_handle(port.read_done, nullptr);
+    close_handle(port.write_done, nullptr);
 }
 
 } // namespace smply::transport

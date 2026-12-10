@@ -39,7 +39,15 @@ they run against the simulator and the stub device only.
 
 ## In progress
 
-Nothing. Pick the next item from the backlog below, by its "When".
+* **The upload session decides the whole next request.** The driver in
+  `src/groups/image/upload_driver.cpp` still picks each chunk's timeout, must
+  call `record_sent()` before every send, reports progress from two places and
+  decodes the response by hand, although its own header says every decision
+  is `upload_session.hpp`'s (ADR-0008). Settled with the maintainer: the
+  session records each request it returns, `UploadConfig` carries the three
+  timeouts and `Step` the chosen one, `UploadState` carries the last reported
+  offset and `Step` any progress to report, and the response decode moves to
+  `decode.cpp`. No public interface changes.
 
 ## Acceptance gaps that need the hardware bench
 
@@ -133,6 +141,7 @@ doing.
 | **No CI job builds on macOS**, so the POSIX serial half's macOS paths (`#ifdef B460800` and friends, `CRTSCTS` as a plain `int`) are unbuilt. | if a macOS user appears |
 | **The serial adapter writes a message's frames back to back.** Zephyr's UART driver holds only two undecoded lines (protocol-notes A26), so a slow device could drop one and the request would time out. A per-frame pause in the adapter would fix it. Not observed. | if the bench shows it |
 | **Raw UART (`CONFIG_MCUMGR_TRANSPORT_RAW_UART`) is not implemented.** It needs no framing, only the port, so it is `SerialPortTransport` without `frame_message()`/`SerialInbound`, plus a way to delimit messages without the frame markers. | when a device uses it |
+| **The WinRT BLE adapter does not share the serial adapter's delivery.** `transports/winrt_ble/winrt_ble_transport.cpp` posts packets and the link's end to the client context, closing before it tells the listener, exactly as `serial_port/serial_link_core.cpp` does, in a copy of its own. A shared helper in `transports/common/` would have to carry WinRT's non-fatal `on_transport_error` path, which serial does not have, and could be checked only on Windows CI. | when the WinRT adapter is next reworked, or a third adapter needs the same delivery |
 | **The WinRT adapter is outside clang-tidy and cppcheck**, because both run from a Linux build. Running clang-tidy on the Windows runner would recover the analysis. That is the prerequisite for installing `smply::winrt_ble` (ADR-0016). | when the adapter is wanted in the package |
 | **`cli_dfu` shows only the happy path.** A `--fail-confirm` mode would show MCUboot's revert, the safety property the design turns on. It needs the stub device to model a boot failure. | when revert is to be demonstrated |
 | **`--flaky-reconnect` refuses attempts in the application**, not in the stub device, so it cannot model a device that accepts a connection and then drops it mid-handshake. | when the stub is next extended |

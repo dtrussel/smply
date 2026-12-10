@@ -1635,15 +1635,27 @@ protocol it carries; this section is the port.*
 
 `SerialPortTransport` implements `Transport` over anything that looks like a
 tty: a hardware UART, a USB CDC ACM port, a pseudo-terminal. One header,
-`serial_port_transport.hpp`, names no OS type. `posix/` implements it with
-`termios` and `poll()`, and `win32/` with `CreateFile` and overlapped I/O. The
-two files mirror each other section by section, and should be reviewed side by
-side. The POSIX one runs in CI against a pseudo-terminal (`tests/serial_port/`).
-The Win32 one is compiled by `windows-msvc` and is outside clang-tidy and
-cppcheck (quality-gates.md §3). CI never opens a port with it -- the only
-Windows test opens one that does not exist -- so its behaviour rests on the
-BL54L15 bench, where it has run whole updates over a J-Link VCOM
-(`tests/hil/README.md`).
+`serial_port_transport.hpp`, names no OS type.
+
+**One core, two platforms.** `serial_link_core.{hpp,cpp}` is the transport on
+every platform: the one `State`, every member function of
+`SerialPortTransport`, the order `close()` runs in, the posting of packets and
+of the link's end to the client context, and what the link counts. A platform
+supplies only a `PlatformPort` holding its handles and four functions:
+`platform::open()`, `run()` (the I/O thread's loop), `wake()` and `release()`.
+`posix/` implements them with `termios` and `poll()`, and `win32/` with
+`CreateFile` and overlapped I/O. Exactly one platform is compiled into a
+build, so the seam is a link-time one: no virtual call and no template.
+
+That split is what the Win32 half's evidence rests on. The POSIX platform runs
+in CI against a pseudo-terminal (`tests/serial_port/`), and that suite
+exercises the core both platforms link. The Win32 platform is compiled by
+`windows-msvc` and is outside clang-tidy and cppcheck (quality-gates.md §3).
+CI never opens a port with it -- the only Windows test opens one that does not
+exist -- so its OS calls rest on the BL54L15 bench, where it has run whole
+updates over a J-Link VCOM (`tests/hil/README.md`). A rule that does not
+depend on the operating system therefore belongs in the core, where CI
+reaches it, and never in a platform file.
 
 The Win32 differences are the ones the platform forces:
 * **The wake-up.** An auto-reset event, not a self-pipe, and

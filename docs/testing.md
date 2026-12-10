@@ -824,9 +824,12 @@ Its pure parts are in the unit suite (`test_serial_port_config.cpp`):
   lines, CRC failures and `reset()`.
 
 `tests/serial_port/test_serial_port.cpp` puts the adapter on the slave end of a
-pseudo-terminal and plays the device on the master end:
-* frames written and deframed both ways;
+pseudo-terminal and plays the device on the master end. Everything but the
+POSIX system calls is `serial_link_core.cpp`, which the Win32 half links too,
+so these cases are the CI evidence for both platforms' shared behaviour:
+* frames written and deframed both ways, every written byte counted once;
 * noise ignored and counted, and an over-long line dropped and counted;
+* a packet the listener sees already counted in `counters()`;
 * a hang-up delivering exactly one `on_disconnected()`;
 * `close()` idempotent, and silent even for a packet already queued in the
   `Dispatcher`;

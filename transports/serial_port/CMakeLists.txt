@@ -16,7 +16,10 @@
 # third-party serial adapter needs from the package -- the core, Dispatcher,
 # the framing, SendQueue and LinkState -- is installed already.
 
-add_library(smply_serial_port STATIC serial_port_config.cpp)
+add_library(smply_serial_port STATIC
+    serial_port_config.cpp
+    serial_link_core.cpp     # the transport on every platform
+)
 add_library(smply::serial_port ALIAS smply_serial_port)
 
 if(WIN32)
