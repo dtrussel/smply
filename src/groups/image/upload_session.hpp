@@ -18,6 +18,7 @@
 /// silently corrupts the flashed image instead of failing.
 
 #include "smply/bytes.hpp"
+#include "smply/clock.hpp"
 #include "smply/error.hpp"
 #include "smply/limits.hpp"
 #include "smply/result.hpp"
@@ -47,6 +48,15 @@ struct UploadConfig
     std::uint32_t max_chunk_retries = limits::kMaxChunkRetries;
     std::uint32_t max_restarts = limits::kMaxUploadRestarts;
     std::uint32_t max_no_progress = limits::kMaxNoProgress;
+
+    /// The deadline of a first packet, which may trigger an implicit erase of
+    /// unbounded duration (A7).
+    Duration first_chunk_timeout = limits::kFirstChunkTimeout;
+    /// The deadline of the last chunk, answered only after a device with the
+    /// image check has hashed the whole image out of flash (A19).
+    Duration final_chunk_timeout = limits::kFinalChunkTimeout;
+    /// The deadline of every other chunk.
+    Duration chunk_timeout = limits::kDefaultTimeout;
 };
 
 /// Where an upload has got to.
@@ -86,6 +96,10 @@ struct UploadState
     /// rule 7).
     bool first_packet_pending = true;
     Phase phase = Phase::Idle;
+
+    /// The offset last handed out as progress (`Step::progress`), so the same
+    /// offset is never reported twice.
+    std::uint64_t reported_off = 0;
 };
 
 /// What to put on the wire. The bytes themselves are the driver's business.
@@ -136,6 +150,8 @@ enum class Action : std::uint8_t
 struct Step
 {
     Action action = Action::Fail;
+    /// `SendChunk` only: what to send. Already recorded in the state, so a
+    /// retransmission repeats it byte for byte.
     UploadRequest request;
     Error error;
     std::optional<bool> match;
@@ -143,6 +159,13 @@ struct Step
     /// a first packet, which is the server's own already-present check firing
     /// (rule 9a). Surfaced as `UploadResult::already_present`.
     bool completed_on_first_packet = false;
+    /// `SendChunk` only: the request's deadline, one of `UploadConfig`'s three.
+    Duration timeout{};
+    /// The confirmed offset to report as progress before acting on this step,
+    /// set on `SendChunk` and `Complete` only when it changed since the last
+    /// one reported. Read from `confirmed_off`, never from what was sent, so
+    /// progress can never overstate what the device stored.
+    std::optional<std::uint64_t> progress = std::nullopt;
 };
 
 /// Inputs to the exact first-packet CBOR overhead.
@@ -193,7 +216,11 @@ struct ChunkBudget
 
 /// The first request of an upload, or the next one. Refuses a session that has
 /// failed or is suspended.
-[[nodiscard]] Step plan_next(const UploadState& state, const UploadConfig& config);
+///
+/// Every function below that returns `SendChunk` has already recorded the
+/// request in \p state, and chosen its deadline: the caller sends
+/// `Step::request` with `Step::timeout` and decides nothing.
+[[nodiscard]] Step plan_next(UploadState& state, const UploadConfig& config);
 
 /// Continues a suspended session: the first request of the resumed attempt.
 ///
@@ -208,9 +235,6 @@ struct ChunkBudget
 /// \return `Fail` with `InvalidState`, and the state untouched, unless the
 ///         session is `Suspended`.
 [[nodiscard]] Step resume(UploadState& state, const UploadConfig& config);
-
-/// Records what the driver actually sent, so a retransmission can repeat it.
-void record_sent(UploadState& state, const UploadRequest& request);
 
 /// Folds one response into the state and says what to do next. A
 /// `Disconnected` failure suspends the session; any other that is not retried

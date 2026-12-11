@@ -375,7 +375,12 @@ offset repeatedly ⇒ bounded then `Fail` · server returns `off == 0` mid-uploa
 image) ⇒ `Complete` with nothing transferred · `EBUSY`/`ENOMEM` ⇒ bounded retry,
 other `rc` ⇒ immediate `Fail` · chunk timeout ⇒ retransmit the identical
 request, bounded · a retransmitted first packet stays a first packet · progress
-resets both the retry and the no-progress budgets · final chunk shorter than
+resets both the retry and the no-progress budgets · every returned request
+already recorded, a resume's first packet included · each of the three
+deadlines going to the right request, a tiny image's only packet taking the
+first-chunk one, and a retransmission keeping its request's · progress only on
+a confirmed advance, never on a repeated offset, a retry or a failure, back to
+zero on a restart, and the last advance on completion · final chunk shorter than
 `chunk_size` · image smaller than one chunk · resume adopts the device's offset
 **without** charging the no-progress budget, upwards or downwards.
 
@@ -389,11 +394,11 @@ budget of exactly 32 bytes of payload accepted.
 What reaches the wire and when the callbacks fire, not what the rules are:
 the first packet byte-for-byte against a hand-derived vector · later packets
 carrying only `off` and `data` · `upgrade` present only when asked for · the
-each of the three deadlines going to the right request — `kFirstChunkTimeout`
-for a first packet, `kFinalChunkTimeout` for the chunk whose `off + length`
-reaches the image size (A19), `chunk_timeout` for the rest · a
+session's deadline reaching the client — `kFirstChunkTimeout` for a first
+packet, `kFinalChunkTimeout` for the chunk whose `off + length` reaches the
+image size (A19), `chunk_timeout` for the rest · a
 timeout retransmitting an **identical payload under a new sequence number** ·
-progress only on confirmed advance, and not on a repeated offset · completion
+the session's progress reaching the callback with the image's size · completion
 **exactly once** under success, cancel, double-cancel, disconnect and
 destruction · a stale handle unable to cancel a later upload · a second
 concurrent upload refused · resume re-sending a first packet and continuing

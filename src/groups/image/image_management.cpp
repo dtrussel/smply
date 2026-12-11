@@ -108,16 +108,9 @@ class ImageManagement::Upload
 {
 public:
     Upload(SmpClient& client, ImageSource& source, const upload::UploadConfig& config,
-           const UploadOptions& options, ProgressCallback on_progress,
-           Callback<UploadResult> on_done, std::uint64_t upload_generation) noexcept
-        : driver{client,
-                 source,
-                 config,
-                 options.first_chunk_timeout,
-                 options.final_chunk_timeout,
-                 options.chunk_timeout,
-                 std::move(on_progress),
-                 std::move(on_done)},
+           ProgressCallback on_progress, Callback<UploadResult> on_done,
+           std::uint64_t upload_generation) noexcept
+        : driver{client, source, config, std::move(on_progress), std::move(on_done)},
           generation{upload_generation}
     {}
 
@@ -168,6 +161,9 @@ UploadHandle ImageManagement::upload(ImageSource& source, const UploadOptions& o
     config.max_chunk_retries = options.max_chunk_retries;
     config.max_restarts = options.max_restarts;
     config.max_no_progress = options.max_no_progress;
+    config.first_chunk_timeout = options.first_chunk_timeout;
+    config.final_chunk_timeout = options.final_chunk_timeout;
+    config.chunk_timeout = options.chunk_timeout;
 
     if (!config.sha.has_value()) {
         // Worth the extra pass over the source: the full hash is what lets the
@@ -200,7 +196,7 @@ UploadHandle ImageManagement::upload(ImageSource& source, const UploadOptions& o
     }
 
     ++upload_generation_;
-    upload_ = std::make_unique<Upload>(*client_, source, config, options, std::move(on_progress),
+    upload_ = std::make_unique<Upload>(*client_, source, config, std::move(on_progress),
                                        std::move(on_done), upload_generation_);
     upload_->driver.start();
     if (!upload_->driver.active()) {

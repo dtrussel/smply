@@ -8,6 +8,7 @@
 /// reads its fields and leaves the map. Every field is still untrusted.
 
 #include "cbor/cbor.hpp"
+#include "groups/image/upload_session.hpp"
 #include "smply/groups/image.hpp"
 #include "smply/result.hpp"
 
@@ -19,6 +20,11 @@ namespace smply::groups {
 
 /// Decodes a slot-info response.
 [[nodiscard]] Result<SlotInfo> decode_slot_info(cbor::Reader& reader);
+
+/// Decodes an upload response: its `off` and `match`, with `failure` unset.
+/// A field of the wrong type fails the decode rather than reading as absent;
+/// whether an absent `off` is acceptable is the session's to decide.
+[[nodiscard]] Result<upload::UploadResponse> decode_upload_response(cbor::Reader& reader);
 
 } // namespace smply::groups
 

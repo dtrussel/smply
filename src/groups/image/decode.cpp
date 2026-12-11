@@ -8,6 +8,7 @@
 // target fuzz_cbor_image_state reaches decode_state() through a real client.
 
 #include "groups/image/decode.hpp"
+#include "groups/image/upload_session.hpp"
 
 #include "cbor/cbor.hpp"
 #include "detail/narrow.hpp"
@@ -265,6 +266,23 @@ Result<SlotInfo> decode_slot_info(cbor::Reader& reader)
         return fail(status.error());
     }
     return info;
+}
+
+/// Decodes an upload response.
+Result<upload::UploadResponse> decode_upload_response(cbor::Reader& reader)
+{
+    upload::UploadResponse response;
+    response.off = reader.uint("off");
+    response.match = reader.boolean("match");
+    static_cast<void>(reader.leave_map());
+
+    if (const auto status = reader.status(); !status.has_value()) {
+        // A wrong-typed field poisons the reader and makes every field look
+        // absent, so a malformed response would otherwise read as a success
+        // with no offset.
+        return fail(status.error());
+    }
+    return response;
 }
 
 } // namespace smply::groups

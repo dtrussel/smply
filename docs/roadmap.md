@@ -39,15 +39,7 @@ they run against the simulator and the stub device only.
 
 ## In progress
 
-* **The upload session decides the whole next request.** The driver in
-  `src/groups/image/upload_driver.cpp` still picks each chunk's timeout, must
-  call `record_sent()` before every send, reports progress from two places and
-  decodes the response by hand, although its own header says every decision
-  is `upload_session.hpp`'s (ADR-0008). Settled with the maintainer: the
-  session records each request it returns, `UploadConfig` carries the three
-  timeouts and `Step` the chosen one, `UploadState` carries the last reported
-  offset and `Step` any progress to report, and the response decode moves to
-  `decode.cpp`. No public interface changes.
+Nothing. Pick the next item from the backlog below, by its "When".
 
 ## Acceptance gaps that need the hardware bench
 
