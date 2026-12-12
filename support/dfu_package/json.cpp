@@ -407,7 +407,7 @@ std::optional<std::uint64_t> JsonValue::as_uint() const noexcept
         if (value > (std::numeric_limits<std::uint64_t>::max() - digit) / 10U) {
             return std::nullopt;
         }
-        value = value * 10U + digit;
+        value = (value * 10U) + digit;
     }
     return value;
 }

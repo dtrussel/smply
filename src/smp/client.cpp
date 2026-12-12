@@ -99,9 +99,9 @@ public:
                             .command = spec.command};
 
         const auto encoded = encode(header);
-        std::copy(encoded.begin(), encoded.end(), send_buffer_.begin());
-        std::copy(spec.payload.begin(), spec.payload.end(),
-                  send_buffer_.begin() + static_cast<std::ptrdiff_t>(kHeaderSize));
+        std::ranges::copy(encoded, send_buffer_.begin());
+        std::ranges::copy(spec.payload,
+                          send_buffer_.begin() + static_cast<std::ptrdiff_t>(kHeaderSize));
 
         const auto sent = transport_->send(ConstBytes{send_buffer_}.first(header.total_size()));
         if (!sent.has_value()) {

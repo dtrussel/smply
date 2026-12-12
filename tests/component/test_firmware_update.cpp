@@ -148,7 +148,7 @@ struct UpdateOutcome
 
     [[nodiscard]] bool reached(UpdateState state) const
     {
-        return std::find(visited.begin(), visited.end(), state) != visited.end();
+        return std::ranges::find(visited, state) != visited.end();
     }
 };
 
@@ -329,7 +329,7 @@ constexpr Command kReset{0, 5};
 [[nodiscard]] bool issued(const Fixture& fixture, Command command)
 {
     const std::vector<Command> all = commands(fixture);
-    return std::find(all.begin(), all.end(), command) != all.end();
+    return std::ranges::find(all, command) != all.end();
 }
 
 } // namespace

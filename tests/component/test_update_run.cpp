@@ -511,11 +511,10 @@ TEST_CASE("a second reboot in one update runs a fresh episode", "[dfu][run][reco
     rig.refusals_per_episode = 1;
     rig.wait.when(
         [&] {
-            return std::any_of(
-                rig.seen.events.begin(), rig.seen.events.end(), [](const UpdateEvent& event) {
-                    const auto* progress = std::get_if<smply::UploadProgress>(&event);
-                    return progress != nullptr && progress->transferred > 0;
-                });
+            return std::ranges::any_of(rig.seen.events, [](const UpdateEvent& event) {
+                const auto* progress = std::get_if<smply::UploadProgress>(&event);
+                return progress != nullptr && progress->transferred > 0;
+            });
         },
         [&] { rig.fixture.transport.disconnect(); });
     const UpdateRunOutcome outcome = rig.start_and_run();
@@ -529,6 +528,5 @@ TEST_CASE("a second reboot in one update runs a fresh episode", "[dfu][run][reco
     CHECK(rig.seen.attempt_args[2].number == 1);
     CHECK(rig.seen.attempt_args[3].number == 2);
     const ConstBytes primary = rig.fixture.simulator.slot_content(0);
-    CHECK(std::equal(primary.begin(), primary.end(), rig.images.update.begin(),
-                     rig.images.update.end()));
+    CHECK(std::ranges::equal(primary, rig.images.update));
 }

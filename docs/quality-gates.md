@@ -22,27 +22,30 @@ A18–A24).
 
 | Job | OS | Compiler | Standard | Notes |
 | --- | -- | -------- | -------- | ----- |
-| `linux-gcc` | ubuntu-latest | GCC 13 | C++20 | core + tests |
-| `linux-clang` | ubuntu-latest | Clang 18 | C++20 | core + tests |
-| `linux-gcc-release` | ubuntu-latest | GCC 13 | C++20 | **Release**, because that is what a consumer builds. Every other preset is Debug, and some warnings appear only when optimising. |
-| `linux-gcc-fallback-expected` | ubuntu-latest | GCC 13 | C++20 | forces smply's own `expected<>` even where `std::expected` exists (ADR-0002) |
-| `linux-gcc-cxx23-std-expected` | ubuntu-latest | GCC 13 | **C++23** | builds the same tests against `std::expected`. Under the C++20 baseline the standard type does not exist, so without this job only smply's own backing is ever exercised and ADR-0002's interchangeability claim is untested. C++20 remains the baseline (ADR-0001); this job only proves the C++23 path works. |
+| `linux-gcc` | ubuntu-latest | GCC 15 | C++20 | core + tests |
+| `linux-clang` | ubuntu-latest | Clang 21 | C++20 | core + tests |
+| `linux-gcc-release` | ubuntu-latest | GCC 15 | C++20 | **Release**, because that is what a consumer builds. Every other preset is Debug, and some warnings appear only when optimising. |
+| `linux-gcc-fallback-expected` | ubuntu-latest | GCC 15 | C++20 | forces smply's own `expected<>` even where `std::expected` exists (ADR-0002) |
+| `linux-gcc-cxx23-std-expected` | ubuntu-latest | GCC 15 | **C++23** | builds the same tests against `std::expected`. Under the C++20 baseline the standard type does not exist, so without this job only smply's own backing is ever exercised and ADR-0002's interchangeability claim is untested. C++20 remains the baseline (ADR-0001); this job only proves the C++23 path works. |
 | `windows-msvc` | windows-latest | MSVC v143 | C++20 | core + tests, with `SMPLY_BUILD_WINRT=OFF` set explicitly in the preset. Also compiles the serial port adapter's Win32 half and runs `smply_serial_port_tests`, whose Windows cases open no port: like `windows-winrt`, green means "it builds". This is also the **API-discipline gate**: the core must build cleanly with no WinRT anywhere in the build |
 | `windows-winrt` | windows-latest | MSVC v143 | C++20 | `-DSMPLY_BUILD_WINRT=ON`: **compiles** `smply::winrt_ble` and `examples/winrt_ble_dfu`, and runs the adapter's link-and-call smoke test. A runner has no Bluetooth radio, so it never exercises GATT and never runs the example at all — green means "it builds". Behaviour is established on the bench, by `tests/hil/` and the evidence bundles it writes |
-| `linux-clang-asan-ubsan` | ubuntu-latest | Clang 18 | C++20 | tests under ASan+UBSan |
-| `linux-gcc-asan-ubsan` | ubuntu-latest | GCC 13 | C++20 | the same, under GCC — the two implementations do not diagnose identically, and GCC's runtime is available where Clang's `compiler-rt` package is not |
-| `linux-clang-tsan` | ubuntu-latest | Clang 18 | C++20 | the suite under ThreadSanitizer; it exists for `Dispatcher` (§7) |
-| `linux-clang-fuzz-smoke` | ubuntu-latest | Clang 18 | C++20 | each fuzz target, `-runs=20000` over the committed corpus |
-| `linux-gcc-coverage` | ubuntu-latest | GCC 13 | C++20 | gcovr/lcov, uploads the report |
-| `gates` | **ubuntu-24.04**, pinned: its clang-tidy is 18 | Clang 18 | C++20 | format, clang-tidy, cppcheck, the real-clock grep (§3), the three `check_*.py` scripts, and `.claude/validate.py` |
-| `install-check` | ubuntu-latest | GCC 13 | C++20 | installs to a prefix, then consumes it from three separate projects — `find_package`, `add_subdirectory` and `FetchContent` — building and **running** the same smoke program each time (§13). Also emits the SBOM and uploads it. Named `install-check` in the workflow, `out-of-tree consumption` in the UI |
-| `gate-self-check` | **ubuntu-24.04**, pinned with `gates` | Clang 18 | C++20 | `tools/verify_gates.sh` — proves each gate rejects a violation |
-| `nightly-fuzz-soak` | ubuntu-latest | Clang 18 | C++20 | 30 min per target, in its own scheduled workflow (*advisory*, opens an issue on a find) |
+| `linux-clang-asan-ubsan` | ubuntu-latest | Clang 21 | C++20 | tests under ASan+UBSan |
+| `linux-gcc-asan-ubsan` | ubuntu-latest | GCC 15 | C++20 | the same, under GCC — the two implementations do not diagnose identically, and GCC's runtime is available where Clang's `compiler-rt` package is not |
+| `linux-clang-tsan` | ubuntu-latest | Clang 21 | C++20 | the suite under ThreadSanitizer; it exists for `Dispatcher` (§7) |
+| `linux-clang-fuzz-smoke` | ubuntu-latest | Clang 21 | C++20 | each fuzz target, `-runs=20000` over the committed corpus |
+| `linux-gcc-coverage` | ubuntu-latest | GCC 15 | C++20 | gcovr/lcov, uploads the report |
+| `gates` | ubuntu-latest | Clang 21 | C++20 | format, clang-tidy, cppcheck, the real-clock grep (§3), the three `check_*.py` scripts, and `.claude/validate.py` |
+| `install-check` | ubuntu-latest | GCC 15 | C++20 | installs to a prefix, then consumes it from three separate projects — `find_package`, `add_subdirectory` and `FetchContent` — building and **running** the same smoke program each time (§13). Also emits the SBOM and uploads it. Named `install-check` in the workflow, `out-of-tree consumption` in the UI |
+| `gate-self-check` | ubuntu-latest, with `gates` | Clang 21 | C++20 | `tools/verify_gates.sh` — proves each gate rejects a violation |
+| `nightly-fuzz-soak` | ubuntu-latest | Clang 21 | C++20 | 30 min per target, in its own scheduled workflow (*advisory*, opens an issue on a find) |
 | `osv-scan` (`osv.yml`) | ubuntu-latest | — | — | OSV, asked about each pinned commit (`tools/osv_query.py`): weekly, on demand, and on any change to what is pinned or to the scan (*advisory* about findings; a scan that established nothing **does** fail, canary included) |
 | `hil` (`hil.yml`) | **self-hosted** Windows runner labelled `smply-bench` | MSVC v143 | C++20 | `windows-hil` preset, then `tests/hil/run_hil.py` over the NUCLEO-WB55RG bench (`tests/hil/README.md`; the BL54L15 bench is run with `--profile bl54l15`, by hand). `tests/hil/crosscheck.py`, the third-party comparison, is deliberately **not** in this workflow: its HCI half needs BTVS running elevated, which is a runner-configuration question that belongs with commissioning rather than with the case suite. *Advisory*, `continue-on-error`, on demand only; **no runner is registered yet**, so it has never run in CI — the suite has run from the bench by hand. Verdicts are pass / fail / **unavailable**; a missing bench is never a pass (ADR-0015) |
 
-Minimum supported toolchains are GCC 11, Clang 14 and MSVC 19.30 (ADR-0001); CI
-pins the versions above. Clang's sanitizer jobs need `libclang-rt-<v>-dev`
+Minimum supported toolchains are GCC 11, Clang 14 and MSVC 19.30 (ADR-0001).
+The Linux versions above are what `ubuntu-latest` (Ubuntu 26.04) provided on
+2026-12-12, clang-tidy and clang-format 21 included. CI does not pin them: they
+move with the image, and a new clang-tidy can bring checks the code has never
+been held to (§3). Clang's sanitizer jobs need `libclang-rt-<v>-dev`
 installed — without it the link fails with a missing `libclang_rt.asan`.
 
 **Dependency headers are included as `SYSTEM`** (`FetchContent_Declare(... SYSTEM)`,
@@ -105,6 +108,7 @@ Checks: >
   cppcoreguidelines-narrowing-conversions,
   misc-*, -misc-non-private-member-variables-in-classes,
   modernize-*, -modernize-use-trailing-return-type,
+    -modernize-use-designated-initializers,
   performance-*,
   readability-*, -readability-magic-numbers,
     -readability-identifier-length, -readability-function-cognitive-complexity
@@ -121,7 +125,12 @@ inherent here; **`performance-enum-size` is off** because underlying types here
 are chosen to match the wire format and to leave room for protocol growth, not
 to minimise `sizeof` -- `Group` must be `uint16_t` because the SMP header
 carries 16 bits, so the check would fight every protocol enumeration for no
-benefit.
+benefit; **`modernize-use-designated-initializers` is off** because it would
+make every positional aggregate initialisation name its fields (67 sites when
+clang-tidy 21 introduced it, mostly test vectors and `{offset, length}`-sized
+structs), while `-Wextra` and `-Wconversion` already catch a missing or
+mistyped field. The gate is held to clang-tidy 21, the version CI runs; a
+container with 18 runs a subset of the same checks and passes too.
 
 ### The four directories neither analyser sees
 

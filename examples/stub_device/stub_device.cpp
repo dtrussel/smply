@@ -194,7 +194,7 @@ StubDevice::~StubDevice()
 void StubDevice::stop() noexcept
 {
     {
-        const std::lock_guard<std::mutex> lock{mutex_};
+        const std::scoped_lock lock{mutex_};
         stop_ = true;
     }
     work_.notify_all();
@@ -206,7 +206,7 @@ void StubDevice::stop() noexcept
 void StubDevice::attach(DeviceLink& link)
 {
     {
-        const std::lock_guard<std::mutex> lock{mutex_};
+        const std::scoped_lock lock{mutex_};
         link_ = &link;
     }
     work_.notify_all();
@@ -215,7 +215,7 @@ void StubDevice::attach(DeviceLink& link)
 void StubDevice::submit(std::vector<std::byte> request)
 {
     {
-        const std::lock_guard<std::mutex> lock{mutex_};
+        const std::scoped_lock lock{mutex_};
         inbox_.push_back(std::move(request));
     }
     work_.notify_all();
@@ -427,7 +427,7 @@ void StubDevice::run()
         // after the swap, which is exactly what a booting device does. A link
         // that survives the reset -- the device's own serial port -- is kept.
         {
-            const std::lock_guard<std::mutex> lock{mutex_};
+            const std::scoped_lock lock{mutex_};
             if (!link->survives_reset()) {
                 link_ = nullptr;
             }
@@ -441,7 +441,7 @@ void StubDevice::run()
         // serial port that is where the boot banners appear.
         DeviceLink* booted = nullptr;
         {
-            const std::lock_guard<std::mutex> lock{mutex_};
+            const std::scoped_lock lock{mutex_};
             booted = link_;
         }
         if (booted != nullptr) {

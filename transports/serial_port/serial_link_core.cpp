@@ -53,7 +53,7 @@ void shutdown(State& state) noexcept
         state.io.join();
     }
     {
-        const std::lock_guard<std::mutex> lock{state.mutex};
+        const std::scoped_lock lock{state.mutex};
         state.outbound.discard_queued();
     }
     platform::release(state.port);
@@ -85,7 +85,7 @@ void link_core::deliver_read(const std::shared_ptr<State>& state, ConstBytes byt
         packets.emplace_back(packet.begin(), packet.end());
     });
     {
-        const std::lock_guard<std::mutex> lock{state->mutex};
+        const std::scoped_lock lock{state->mutex};
         state->stats.bytes_read += bytes.size();
         state->stats.deframe = state->rx.deframe_counters();
         state->stats.dropped_lines = state->rx.dropped_lines();
@@ -99,7 +99,7 @@ void link_core::account_written(State& state, std::size_t count)
 {
     state.written += count;
     {
-        const std::lock_guard<std::mutex> lock{state.mutex};
+        const std::scoped_lock lock{state.mutex};
         state.stats.bytes_written += count;
     }
     if (state.written >= state.writing.size()) {
@@ -110,7 +110,7 @@ void link_core::account_written(State& state, std::size_t count)
 
 void link_core::take_next(State& state)
 {
-    const std::lock_guard<std::mutex> lock{state.mutex};
+    const std::scoped_lock lock{state.mutex};
     std::optional<std::vector<std::byte>> next = state.outbound.next_for_writer();
     if (next.has_value()) {
         state.writing = std::move(*next);
@@ -187,7 +187,7 @@ Result<void> SerialPortTransport::send(ConstBytes message)
 
     Admission admission = Admission::Busy;
     {
-        const std::lock_guard<std::mutex> lock{state_->mutex};
+        const std::scoped_lock lock{state_->mutex};
         admission = state_->outbound.offer(std::move(framed));
     }
     switch (admission) {
@@ -219,7 +219,7 @@ void SerialPortTransport::close() noexcept
 
 SerialLinkCounters SerialPortTransport::counters() const
 {
-    const std::lock_guard<std::mutex> lock{state_->mutex};
+    const std::scoped_lock lock{state_->mutex};
     SerialLinkCounters out = state_->stats;
     out.send = state_->outbound.counters();
     return out;

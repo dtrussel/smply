@@ -438,6 +438,13 @@ true.
   that looks like a compiler crash. `tools/lint.sh` passes cppcheck
   `-UCATCH_CONFIG_DISABLE -UCATCH_CONFIG_PREFIX_ALL`, without which it reports
   a `syntaxError` at the first `TEST_CASE`.
+* **CI runs clang-tidy and clang-format 21; this container's apt has 18.** A
+  clean lint under 18 does not prove CI will pass, because 21 has checks 18
+  lacks. Get the CI versions from PyPI, which is reachable:
+  `python3 -m venv <dir> && <dir>/bin/pip install clang-tidy==21.1.6 clang-format==21.1.6`,
+  then run the gates with `CLANG_TIDY=<dir>/bin/clang-tidy` and
+  `CLANG_FORMAT=<dir>/bin/clang-format`. `lint.sh` runs clang-tidy over its 104
+  TUs one at a time, which takes over ten minutes here.
 * **The fuzz targets are not part of `ctest`.** Configure `linux-clang-fuzz`,
   then run a target with a *copy* of `tests/fuzz/corpus/<target>/` as its
   argument. libFuzzer writes what it discovers into the directory it is given.

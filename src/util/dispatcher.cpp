@@ -55,7 +55,7 @@ void Dispatcher::post(std::function<void()> work)
     }
 
     {
-        const std::lock_guard<std::mutex> lock{mutex_};
+        const std::scoped_lock lock{mutex_};
         queue_.push_back(std::move(work));
     }
 
@@ -69,7 +69,7 @@ void Dispatcher::post(std::function<void()> work)
 
 std::vector<std::function<void()>> Dispatcher::take()
 {
-    const std::lock_guard<std::mutex> lock{mutex_};
+    const std::scoped_lock lock{mutex_};
     std::vector<std::function<void()>> taken;
     taken.swap(queue_);
     return taken;
@@ -113,7 +113,7 @@ void Dispatcher::clear() noexcept
 
 std::size_t Dispatcher::pending() const
 {
-    const std::lock_guard<std::mutex> lock{mutex_};
+    const std::scoped_lock lock{mutex_};
     return queue_.size();
 }
 

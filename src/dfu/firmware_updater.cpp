@@ -562,7 +562,7 @@ private:
     template<class T, class Handler>
     [[nodiscard]] Callback<T> guarded(Handler handler)
     {
-        return [life = std::weak_ptr<int>{life_}, this, handler](Result<T> result) {
+        return [life = std::weak_ptr<int>{life_}, this, handler](const Result<T>& result) {
             if (life.expired()) {
                 return;
             }

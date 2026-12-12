@@ -284,8 +284,7 @@ TEST_CASE("the upgrade flag is sent only when asked for", "[upload][driver][enco
     const auto payload = fixture.payload_of(0);
     REQUIRE(payload.front() == std::byte{0xA6}); // one more key than the default
     const auto needle = bytes_of({0x67, 'u', 'p', 'g', 'r', 'a', 'd', 'e', 0xF5});
-    REQUIRE(std::search(payload.begin(), payload.end(), needle.begin(), needle.end()) !=
-            payload.end());
+    REQUIRE(!std::ranges::search(payload, needle).empty());
 }
 
 // ---------------------------------------------------------------------------
@@ -862,7 +861,7 @@ TEST_CASE("an absent sha is computed from the source", "[upload][driver]")
 
     const auto payload = fixture.payload_of(0);
     const auto sha_key = bytes_of({0x63, 's', 'h', 'a', 0x58, 0x20});
-    const auto at = std::search(payload.begin(), payload.end(), sha_key.begin(), sha_key.end());
+    const auto at = std::ranges::search(payload, sha_key).begin();
     REQUIRE(at != payload.end());
     // Not the all-zero placeholder the other tests pass in.
     const auto first_digest_byte = at + static_cast<std::ptrdiff_t>(sha_key.size());
