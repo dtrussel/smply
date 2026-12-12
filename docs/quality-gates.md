@@ -545,6 +545,10 @@ transitively while leaving the former empty.
   that history is in git, not in the documents or the comments (ADR-0018). ADR
   bodies are exempt, because they are immutable records of their day. So are
   fuzz corpora, which are data.
+* **R7.** The version is not stated consistently: the newest released
+  `## [x.y.z]` heading of `CHANGELOG.md`, or the first supported `x.y.x` row of
+  `SECURITY.md`'s table, disagrees with `project(VERSION)` in `CMakeLists.txt`.
+  A release that bumps one and forgets another fails here.
 
 R1 needs a diff base and a pull-request body. A plain branch push or a local run
 has neither, so R1 is skipped with a message and the other rules still run. A
