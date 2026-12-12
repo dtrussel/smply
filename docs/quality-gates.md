@@ -195,7 +195,11 @@ macros.
 --inline-suppr --error-exitcode=1`, C++20, suppressions in
 `tools/cppcheck-suppressions.txt`). It is kept because its whole-program value
 tracking finds different defects from clang-tidy's AST checks; overlap is
-suppressed rather than duplicated.
+suppressed rather than duplicated. CI's is the image's apt cppcheck, 2.19 on
+Ubuntu 26.04; a container with 2.13 misses checks 2.19 has, such as
+`returnByReference`, so only CI proves this half. Each suppression in the file
+says why; `returnByReference` is scoped to `SerialDeframer`'s counters
+snapshot, which is returned by value on purpose.
 
 Unlike clang-tidy it cannot read `compile_commands.json`, so `tools/lint.sh`
 passes it the include paths explicitly. That alone was not enough to make it

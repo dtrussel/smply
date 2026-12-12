@@ -444,7 +444,9 @@ true.
   `python3 -m venv <dir> && <dir>/bin/pip install clang-tidy==21.1.6 clang-format==21.1.6`,
   then run the gates with `CLANG_TIDY=<dir>/bin/clang-tidy` and
   `CLANG_FORMAT=<dir>/bin/clang-format`. `lint.sh` runs clang-tidy over its 104
-  TUs one at a time, which takes over ten minutes here.
+  TUs one at a time, which takes over ten minutes here. CI's cppcheck is 2.19
+  and apt's here is 2.13, with no newer one reachable, so a new cppcheck
+  finding shows up only in CI's `gates` job.
 * **The fuzz targets are not part of `ctest`.** Configure `linux-clang-fuzz`,
   then run a target with a *copy* of `tests/fuzz/corpus/<target>/` as its
   argument. libFuzzer writes what it discovers into the directory it is given.
