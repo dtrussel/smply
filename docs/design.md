@@ -605,6 +605,7 @@ struct UploadState {
     bool          progressed = false;           // the server acknowledged a byte this session
     bool          first_packet_pending = true;  // next request must be a full first packet
     Phase         phase = Phase::Idle;
+    std::uint64_t reported_off = 0;             // the last offset handed out as progress
 };
 
 enum class Phase  { Idle, Sending, Done, Failed, Suspended };
@@ -612,10 +613,11 @@ enum class Action { SendChunk, Complete, Fail, Suspend };
 struct Step {
     Action action; UploadRequest request; Error error; std::optional<bool> match;
     bool completed_on_first_packet = false;  // Complete only: the server's already-present check
+    Duration timeout{};                      // SendChunk only: one of UploadConfig's three
+    std::optional<std::uint64_t> progress;   // a confirmed advance to report first
 };
 
-Step plan_next  (const UploadState&, const UploadConfig&);          // what to send
-void record_sent(UploadState&, const UploadRequest&);               // what went out
+Step plan_next  (UploadState&, const UploadConfig&);                // what to send
 Step on_response(UploadState&, const UploadResponse&, const UploadConfig&);
 Step resume     (UploadState&, const UploadConfig&);                // after a Suspend
 
@@ -628,9 +630,16 @@ driver handle it and forget to send — a hang rather than an error. The chunk
 size lives in `UploadConfig`, not in the state: it is negotiated once and never
 changes.
 
-`record_sent` exists because `plan_next` is `const`: the driver tells the state
-what it actually put on the wire, which is what makes a byte-identical
-retransmission possible.
+**A step leaves the session complete.** All three functions return through one
+place that, for `SendChunk`, records the request in the state (which is what
+makes a byte-identical retransmission possible) and gives it its deadline,
+and, for `SendChunk` and `Complete`, sets `progress` when `confirmed_off` moved
+since the last report. So the driver (`upload_driver.cpp`) reports any
+progress, sends `request` with `timeout`, and decides nothing: there is no call
+it must make first and no rule it could apply differently. It decodes the
+response through `decode_upload_response()` in `decode.cpp`, beside the
+group's other decoders. The three deadlines arrive in `UploadConfig`, copied
+from `UploadOptions`.
 
 ### Chunk sizing
 
@@ -701,8 +710,8 @@ Let `rsp_off` be the server's `"off"` (PN §6 rule 5: **authoritative**).
   never saw it, or it saw it and will answer with the offset it actually has,
   which the table above handles.
 
-  **The deadline is not one number.** `upload_driver.cpp` picks one of three
-  per request, because two chunks in an upload are answered by a device doing
+  **The deadline is not one number.** The session picks one of three per
+  request (`Step::timeout`), because two chunks in an upload are answered by a device doing
   far more than storing bytes:
 
   | The request | Deadline | Why |
@@ -1635,15 +1644,27 @@ protocol it carries; this section is the port.*
 
 `SerialPortTransport` implements `Transport` over anything that looks like a
 tty: a hardware UART, a USB CDC ACM port, a pseudo-terminal. One header,
-`serial_port_transport.hpp`, names no OS type. `posix/` implements it with
-`termios` and `poll()`, and `win32/` with `CreateFile` and overlapped I/O. The
-two files mirror each other section by section, and should be reviewed side by
-side. The POSIX one runs in CI against a pseudo-terminal (`tests/serial_port/`).
-The Win32 one is compiled by `windows-msvc` and is outside clang-tidy and
-cppcheck (quality-gates.md §3). CI never opens a port with it -- the only
-Windows test opens one that does not exist -- so its behaviour rests on the
-BL54L15 bench, where it has run whole updates over a J-Link VCOM
-(`tests/hil/README.md`).
+`serial_port_transport.hpp`, names no OS type.
+
+**One core, two platforms.** `serial_link_core.{hpp,cpp}` is the transport on
+every platform: the one `State`, every member function of
+`SerialPortTransport`, the order `close()` runs in, the posting of packets and
+of the link's end to the client context, and what the link counts. A platform
+supplies only a `PlatformPort` holding its handles and four functions:
+`platform::open()`, `run()` (the I/O thread's loop), `wake()` and `release()`.
+`posix/` implements them with `termios` and `poll()`, and `win32/` with
+`CreateFile` and overlapped I/O. Exactly one platform is compiled into a
+build, so the seam is a link-time one: no virtual call and no template.
+
+That split is what the Win32 half's evidence rests on. The POSIX platform runs
+in CI against a pseudo-terminal (`tests/serial_port/`), and that suite
+exercises the core both platforms link. The Win32 platform is compiled by
+`windows-msvc` and is outside clang-tidy and cppcheck (quality-gates.md §3).
+CI never opens a port with it -- the only Windows test opens one that does not
+exist -- so its OS calls rest on the BL54L15 bench, where it has run whole
+updates over a J-Link VCOM (`tests/hil/README.md`). A rule that does not
+depend on the operating system therefore belongs in the core, where CI
+reaches it, and never in a platform file.
 
 The Win32 differences are the ones the platform forces:
 * **The wake-up.** An auto-reset event, not a self-pipe, and

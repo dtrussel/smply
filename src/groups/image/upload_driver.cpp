@@ -2,6 +2,8 @@
 
 #include "groups/image/upload_driver.hpp"
 
+#include "groups/image/decode.hpp"
+
 #include "cbor/cbor.hpp"
 #include "smply/error.hpp"
 
@@ -19,12 +21,9 @@ constexpr std::uint8_t kUploadCommand = 1;
 } // namespace
 
 UploadDriver::UploadDriver(SmpClient& client, ImageSource& source, const UploadConfig& config,
-                           Duration first_chunk_timeout, Duration final_chunk_timeout,
-                           Duration chunk_timeout, std::function<void(UploadProgress)> on_progress,
+                           std::function<void(UploadProgress)> on_progress,
                            Callback<UploadResult> on_done) noexcept
-    : client_{&client}, source_{&source}, config_{config},
-      first_chunk_timeout_{first_chunk_timeout}, final_chunk_timeout_{final_chunk_timeout},
-      chunk_timeout_{chunk_timeout}, on_progress_{std::move(on_progress)},
+    : client_{&client}, source_{&source}, config_{config}, on_progress_{std::move(on_progress)},
       on_done_{std::move(on_done)}
 {}
 
@@ -69,8 +68,9 @@ void UploadDriver::abandon()
     finish(fail(ErrorCode::Cancelled, "upload: image management destroyed"));
 }
 
-void UploadDriver::send(const UploadRequest& request)
+void UploadDriver::send(const Step& step)
 {
+    const UploadRequest& request = step.request;
     cbor::Writer writer{MutBytes{buffer_}};
     writer.open_map();
     if (request.first_packet) {
@@ -119,26 +119,12 @@ void UploadDriver::send(const UploadRequest& request)
     }
     // LCOV_EXCL_STOP
 
-    // The first chunk may trigger an implicit erase of unbounded duration (A7);
-    // the final one is answered only after the device has hashed the whole
-    // image out of flash, when it has the image check enabled (A19). Both are
-    // proportional to something the client does not control, so each gets its
-    // own deadline. A first packet that is also the last chunk -- a tiny image
-    // -- takes the first-chunk one, because that is the larger unknown.
-    const bool final_chunk = request.off + request.length == config_.image_size;
-    Duration timeout = chunk_timeout_;
-    if (request.first_packet) {
-        timeout = first_chunk_timeout_;
-    } else if (final_chunk) {
-        timeout = final_chunk_timeout_;
-    }
     const RequestSpec spec{.op = Operation::Write,
                            .group = Group::Image,
                            .command = kUploadCommand,
                            .payload = *payload,
-                           .timeout = timeout};
+                           .timeout = step.timeout};
 
-    record_sent(state_, request);
     request_ = client_->request(
         spec, [this, life = std::weak_ptr<int>{life_}](Result<RawResponse> response) {
             if (life.expired()) {
@@ -172,48 +158,26 @@ void UploadDriver::handle(Result<RawResponse> response)
             // validated elsewhere is one refactor away from trusting a device.
             decoded.failure = entered.error();
             // LCOV_EXCL_STOP
+        } else if (auto fields = groups::decode_upload_response(reader); !fields.has_value()) {
+            decoded.failure = fields.error();
         } else {
-            const std::optional<std::uint64_t> off = reader.uint("off");
-            const std::optional<bool> match = reader.boolean("match");
-            static_cast<void>(reader.leave_map());
-
-            if (const auto status = reader.status(); !status.has_value()) {
-                // A wrong-typed field poisons the reader and makes every field
-                // look absent, so a malformed response would otherwise read as
-                // a success with no offset.
-                decoded.failure = status.error();
-            } else {
-                decoded.off = off;
-                decoded.match = match;
-            }
+            decoded = *std::move(fields);
         }
     }
 
-    const Step step = on_response(state_, decoded, config_);
-
-    if (step.action == Action::SendChunk && state_.confirmed_off != reported_off_ && on_progress_) {
-        // Only on a confirmed advance, and only when it moved -- progress is
-        // read from confirmed_off, never from what was put on the wire.
-        reported_off_ = state_.confirmed_off;
-        on_progress_(
-            UploadProgress{.transferred = state_.confirmed_off, .total = config_.image_size});
-    }
-
-    advance(step);
+    advance(on_response(state_, decoded, config_));
 }
 
 void UploadDriver::advance(const Step& step)
 {
+    if (step.progress.has_value() && on_progress_) {
+        on_progress_(UploadProgress{.transferred = *step.progress, .total = config_.image_size});
+    }
     switch (step.action) {
     case Action::SendChunk:
-        send(step.request);
+        send(step);
         return;
     case Action::Complete:
-        if (on_progress_ && state_.confirmed_off != reported_off_) {
-            reported_off_ = state_.confirmed_off;
-            on_progress_(
-                UploadProgress{.transferred = state_.confirmed_off, .total = config_.image_size});
-        }
         finish(UploadResult{.transferred = state_.confirmed_off,
                             .already_present = step.completed_on_first_packet,
                             .match = step.match});

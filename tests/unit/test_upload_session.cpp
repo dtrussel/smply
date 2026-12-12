@@ -15,6 +15,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_tostring.hpp>
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -36,11 +37,9 @@ using smply::upload::FirstPacketFields;
 using smply::upload::on_response;
 using smply::upload::Phase;
 using smply::upload::plan_next;
-using smply::upload::record_sent;
 using smply::upload::resume;
 using smply::upload::Step;
 using smply::upload::UploadConfig;
-using smply::upload::UploadRequest;
 using smply::upload::UploadResponse;
 using smply::upload::UploadState;
 
@@ -82,6 +81,8 @@ UploadState mid_upload(std::uint64_t confirmed)
     state.in_flight_len = kChunk;
     state.in_flight_first_packet = false;
     state.progressed = confirmed > 0;
+    // Progress up to here has already been reported.
+    state.reported_off = confirmed;
     return state;
 }
 
@@ -109,7 +110,7 @@ TEST_CASE("the first request is a full first packet at offset zero", "[upload][s
 {
     // A first packet only does its job at offset zero: that is where the server
     // runs its resume and already-present checks.
-    const UploadState state;
+    UploadState state;
     const Step step = plan_next(state, config());
 
     REQUIRE(step.action == Action::SendChunk);
@@ -120,7 +121,8 @@ TEST_CASE("the first request is a full first packet at offset zero", "[upload][s
 
 TEST_CASE("a mid-upload request carries only off and data", "[upload][session]")
 {
-    const Step step = plan_next(mid_upload(300), config());
+    UploadState state = mid_upload(300);
+    const Step step = plan_next(state, config());
 
     REQUIRE(step.action == Action::SendChunk);
     REQUIRE(step.request.off == 300);
@@ -133,7 +135,8 @@ TEST_CASE("the final chunk is clipped to what is left", "[upload][session]")
     UploadConfig cfg = config();
     cfg.image_size = 250;
 
-    const Step step = plan_next(mid_upload(200), cfg);
+    UploadState state = mid_upload(200);
+    const Step step = plan_next(state, cfg);
 
     REQUIRE(step.request.length == 50);
 }
@@ -143,7 +146,8 @@ TEST_CASE("an image smaller than one chunk is a single request", "[upload][sessi
     UploadConfig cfg = config();
     cfg.image_size = 40;
 
-    const Step step = plan_next(UploadState{}, cfg);
+    UploadState state;
+    const Step step = plan_next(state, cfg);
 
     REQUIRE(step.request.off == 0);
     REQUIRE(step.request.length == 40);
@@ -154,7 +158,7 @@ TEST_CASE("a session already at the image size is complete", "[upload][session]"
 {
     // Reachable after a resume whose first packet adopted an offset covering
     // the whole image.
-    const UploadState state = mid_upload(kImageSize);
+    UploadState state = mid_upload(kImageSize);
 
     const Step step = plan_next(state, config());
 
@@ -172,17 +176,165 @@ TEST_CASE("a failed session refuses to plan more work", "[upload][session]")
     REQUIRE(step.error.code() == ErrorCode::InvalidState);
 }
 
-TEST_CASE("record_sent remembers exactly what went out", "[upload][session]")
+TEST_CASE("a request the session returns is already recorded", "[upload][session]")
 {
-    UploadState state;
-    const UploadRequest request{.off = 700, .length = 60, .first_packet = false};
+    // So a retransmission repeats it byte for byte, and no caller has to
+    // remember to record it before sending.
+    UploadState state = mid_upload(700);
+    state.phase = Phase::Idle;
 
-    record_sent(state, request);
+    const Step step = plan_next(state, config());
 
+    REQUIRE(step.action == Action::SendChunk);
     REQUIRE(state.in_flight_off == 700);
-    REQUIRE(state.in_flight_len == 60);
+    REQUIRE(state.in_flight_len == kChunk);
     REQUIRE_FALSE(state.in_flight_first_packet);
     REQUIRE(state.phase == Phase::Sending);
+}
+
+// ---------------------------------------------------------------------------
+// Deadlines
+// ---------------------------------------------------------------------------
+
+namespace {
+
+/// A config whose three deadlines are all different, so a test can tell which
+/// one a request was given.
+UploadConfig timed_config()
+{
+    UploadConfig out = config();
+    out.first_chunk_timeout = std::chrono::seconds{31};
+    out.final_chunk_timeout = std::chrono::seconds{32};
+    out.chunk_timeout = std::chrono::seconds{3};
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("each request gets the deadline of its kind", "[upload][session][timeout]")
+{
+    // A7: a first packet may trigger an implicit erase. A19: the last chunk is
+    // answered only after the device hashed the image. Everything else gets the
+    // ordinary deadline.
+    const UploadConfig cfg = timed_config();
+    UploadState state;
+
+    Step step = plan_next(state, cfg);
+    REQUIRE(step.request.first_packet);
+    CHECK(step.timeout == cfg.first_chunk_timeout);
+
+    step = on_response(state, offset(kChunk), cfg);
+    REQUIRE(step.request.off == kChunk);
+    CHECK(step.timeout == cfg.chunk_timeout);
+
+    step = on_response(state, offset(kImageSize - kChunk), cfg);
+    REQUIRE(step.request.off + step.request.length == kImageSize);
+    CHECK(step.timeout == cfg.final_chunk_timeout);
+}
+
+TEST_CASE("a first packet that is also the last chunk takes the first-chunk deadline",
+          "[upload][session][timeout]")
+{
+    // A tiny image: the erase is the larger unknown of the two.
+    UploadConfig cfg = timed_config();
+    cfg.image_size = 40;
+    UploadState state;
+
+    const Step step = plan_next(state, cfg);
+
+    REQUIRE(step.request.first_packet);
+    REQUIRE(step.request.length == 40);
+    CHECK(step.timeout == cfg.first_chunk_timeout);
+}
+
+TEST_CASE("a retransmission keeps its request's deadline", "[upload][session][timeout]")
+{
+    const UploadConfig cfg = timed_config();
+    UploadState state;
+    static_cast<void>(plan_next(state, cfg));
+
+    const Step retry = on_response(state, failure(Error{ErrorCode::Timeout, "test"}), cfg);
+
+    REQUIRE(retry.action == Action::SendChunk);
+    REQUIRE(retry.request.first_packet);
+    CHECK(retry.timeout == cfg.first_chunk_timeout);
+}
+
+TEST_CASE("a resumed session's first packet takes the first-chunk deadline",
+          "[upload][session][timeout]")
+{
+    const UploadConfig cfg = timed_config();
+    UploadState state = mid_upload(500);
+    state.phase = Phase::Suspended;
+
+    const Step step = resume(state, cfg);
+
+    REQUIRE(step.request.first_packet);
+    CHECK(step.timeout == cfg.first_chunk_timeout);
+}
+
+// ---------------------------------------------------------------------------
+// Progress
+// ---------------------------------------------------------------------------
+
+TEST_CASE("progress is reported only on a confirmed advance", "[upload][session][progress]")
+{
+    UploadState state;
+
+    const Step first = plan_next(state, config());
+    CHECK_FALSE(first.progress.has_value());
+
+    const Step advanced = on_response(state, offset(kChunk), config());
+    REQUIRE(advanced.progress.has_value());
+    CHECK(*advanced.progress == kChunk);
+
+    // A retransmission moved nothing.
+    const Step retry = on_response(state, failure(Error{ErrorCode::Timeout, "test"}), config());
+    REQUIRE(retry.action == Action::SendChunk);
+    CHECK_FALSE(retry.progress.has_value());
+}
+
+TEST_CASE("a repeated offset reports no progress", "[upload][session][progress]")
+{
+    UploadState state = mid_upload(300);
+
+    const Step step = on_response(state, offset(300), config());
+
+    REQUIRE(step.action == Action::SendChunk);
+    CHECK_FALSE(step.progress.has_value());
+}
+
+TEST_CASE("progress follows the server back to zero on a restart", "[upload][session][progress]")
+{
+    // What the device holds went back to nothing, and the report says so.
+    UploadState state = mid_upload(300);
+
+    const Step step = on_response(state, offset(0), config());
+
+    REQUIRE(step.request.first_packet);
+    REQUIRE(step.progress.has_value());
+    CHECK(*step.progress == 0);
+}
+
+TEST_CASE("completion reports the last advance", "[upload][session][progress]")
+{
+    UploadState state = mid_upload(kImageSize - kChunk);
+
+    const Step step = on_response(state, offset(kImageSize), config());
+
+    REQUIRE(step.action == Action::Complete);
+    REQUIRE(step.progress.has_value());
+    CHECK(*step.progress == kImageSize);
+}
+
+TEST_CASE("a failure reports no progress", "[upload][session][progress]")
+{
+    UploadState state = mid_upload(300);
+
+    const Step step = on_response(state, offset(kImageSize + 1), config());
+
+    REQUIRE(step.action == Action::Fail);
+    CHECK_FALSE(step.progress.has_value());
 }
 
 // ---------------------------------------------------------------------------
@@ -306,7 +458,6 @@ TEST_CASE("a device that already holds the image completes the first packet", "[
     // match. The upload finishes having transferred nothing.
     UploadState state;
     const Step first = plan_next(state, config());
-    record_sent(state, first.request);
 
     UploadResponse response = offset(kImageSize);
     response.match = true;
@@ -331,7 +482,6 @@ TEST_CASE("a transfer that finishes normally is not reported as already present"
     UploadState state = mid_upload(kImageSize - 40);
     const Step chunk = plan_next(state, config());
     REQUIRE_FALSE(chunk.request.first_packet);
-    record_sent(state, chunk.request);
 
     UploadResponse response = offset(kImageSize);
     response.match = true;
@@ -353,12 +503,10 @@ TEST_CASE("a retransmitted final chunk is not reported as already present", "[up
     UploadState state = mid_upload(kImageSize - 40);
     const Step last = plan_next(state, config());
     REQUIRE_FALSE(last.request.first_packet);
-    record_sent(state, last.request);
 
     const Step restart = on_response(state, offset(0), config());
     REQUIRE(restart.action == Action::SendChunk);
     REQUIRE(restart.request.first_packet);
-    record_sent(state, restart.request);
 
     UploadResponse done = offset(kImageSize);
     done.match = true;
@@ -377,10 +525,9 @@ TEST_CASE("a first packet that completes with no prior progress is already prese
     // first packet completes. Nothing was ever acknowledged, so the device did
     // hold the image beforehand.
     UploadState state;
-    record_sent(state, plan_next(state, config()).request);
+    static_cast<void>(plan_next(state, config()));
     const Step restart = on_response(state, offset(0), config());
     REQUIRE(restart.request.first_packet);
-    record_sent(state, restart.request);
 
     UploadResponse done = offset(kImageSize);
     done.match = true;
@@ -478,7 +625,6 @@ TEST_CASE("a retransmitted first packet stays a first packet", "[upload][session
 {
     UploadState state;
     const Step first = plan_next(state, config());
-    record_sent(state, first.request);
 
     const Step step = on_response(state, failure(Error{ErrorCode::Timeout}), config());
 
@@ -577,7 +723,6 @@ TEST_CASE("a resume adopts the device's offset without counting a stall", "[uplo
     UploadState state = mid_upload(500);
     state.first_packet_pending = true;
     const Step planned = plan_next(state, config());
-    record_sent(state, planned.request);
     REQUIRE(planned.request.first_packet);
     REQUIRE(planned.request.off == 0);
 
@@ -603,7 +748,9 @@ TEST_CASE("a resume asks again with a first packet at offset zero", "[upload][se
     REQUIRE(step.request.first_packet);
     REQUIRE(step.request.off == 0);
     REQUIRE(step.request.length == kChunk);
-    REQUIRE(state.phase == Phase::Idle);
+    // Recorded as sent, so a timeout on it retransmits the first packet.
+    REQUIRE(state.phase == Phase::Sending);
+    REQUIRE(state.in_flight_first_packet);
 }
 
 TEST_CASE("a resume clears the per-attempt budgets and keeps the session's history",
@@ -636,7 +783,6 @@ TEST_CASE("a resumed transfer that the device already finished is not already pr
     UploadState state = mid_upload(900);
     static_cast<void>(on_response(state, failure(Error{ErrorCode::Disconnected}), config()));
     const Step planned = resume(state, config());
-    record_sent(state, planned.request);
 
     const Step step = on_response(state, offset(kImageSize), config());
 
@@ -676,7 +822,6 @@ TEST_CASE("a resume onto a lower offset is still adopted", "[upload][session]")
     UploadState state = mid_upload(800);
     state.first_packet_pending = true;
     const Step planned = plan_next(state, config());
-    record_sent(state, planned.request);
 
     const Step step = on_response(state, offset(200), config());
 
@@ -941,7 +1086,6 @@ TEST_CASE("a clean upload walks to completion", "[upload][session]")
     while (step.action == Action::SendChunk) {
         ++requests;
         REQUIRE(requests < 100);
-        record_sent(state, step.request);
         served = step.request.off + step.request.length;
         step = on_response(state, offset(served), cfg);
     }

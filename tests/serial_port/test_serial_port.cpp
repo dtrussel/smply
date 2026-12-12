@@ -335,8 +335,20 @@ TEST_CASE("a sent message crosses the tty as console frames", "[serial_port]")
         CHECK(*seen == message);
     }
 
+    // Every byte of every frame is counted once. The I/O thread counts a write
+    // after it returns, which can be after the pty has handed the bytes over,
+    // so this waits for the count rather than reading it once.
+    std::size_t framed = 0;
+    for (const std::size_t size : {std::size_t{8}, std::size_t{200}, std::size_t{256}}) {
+        framed += smply::transport::frame_message(ConstBytes{message_of(size)}).size();
+    }
+    const auto deadline = std::chrono::steady_clock::now() + kPatience;
+    while (transport->counters().bytes_written != framed &&
+           std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(1ms);
+    }
     const auto counters = transport->counters();
-    CHECK(counters.bytes_written > 0);
+    CHECK(counters.bytes_written == framed);
     CHECK(counters.send.refused == 0);
     CHECK(recorder.errors.empty());
     CHECK(recorder.disconnects.empty());
@@ -436,6 +448,52 @@ TEST_CASE("inbound frames reach the listener through the dispatcher, noise count
     CHECK(counters.deframe.framing_errors == 0);
     CHECK(counters.dropped_lines == 1);
     CHECK(counters.bytes_read == stream.size());
+}
+
+/// Reads the link's counters from inside each delivery.
+class CountingRecorder final : public TransportListener
+{
+public:
+    void on_bytes(ConstBytes /*bytes*/) override
+    {
+        packets_seen_by_counters.push_back(transport->counters().deframe.packets);
+    }
+
+    void on_transport_error(Error /*error*/) override {}
+
+    void on_disconnected(Error /*error*/) override {}
+
+    SerialPortTransport* transport = nullptr;
+    std::vector<std::uint64_t> packets_seen_by_counters;
+};
+
+TEST_CASE("a packet the listener sees is already in the counters", "[serial_port]")
+{
+    // The I/O thread counts what it deframed before it posts the packets, so
+    // a caller that reads counters() on a delivery never sees fewer packets
+    // counted than it has been given.
+    const PtyDevice device;
+    ClientContext context;
+    const auto transport = open_on(device, context);
+    CountingRecorder recorder;
+    recorder.transport = transport.get();
+    transport->set_listener(&recorder);
+
+    constexpr std::size_t kMessages = 5;
+    std::vector<std::byte> stream;
+    for (std::size_t index = 0; index < kMessages; ++index) {
+        const std::vector<std::byte> frame =
+            smply::transport::frame_message(ConstBytes{message_of(16 + index)});
+        stream.insert(stream.end(), frame.begin(), frame.end());
+    }
+    device.write_all(stream);
+
+    REQUIRE(
+        context.pump_until([&] { return recorder.packets_seen_by_counters.size() == kMessages; }));
+    for (std::size_t index = 0; index < kMessages; ++index) {
+        CAPTURE(index);
+        CHECK(recorder.packets_seen_by_counters[index] >= index + 1);
+    }
 }
 
 TEST_CASE("a hang-up is one on_disconnected, and then nothing", "[serial_port]")

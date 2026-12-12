@@ -441,8 +441,11 @@ smply/
 │   │                           Transport, with one I/O thread of its own;
 │   │                           serial_port_config.hpp  serial_link.hpp — configuration,
 │   │                           counters, and the byte-level halves both platforms share;
+│   │                           serial_link_core.{hpp,cpp} — the transport itself on every
+│   │                           platform: its State, close()'s order, delivery, counting;
 │   │                           posix/ — termios and poll(); win32/ — CreateFile and
-│   │                           overlapped I/O, compiled by CI, run on a port only on the bench
+│   │                           overlapped I/O, compiled by CI, run on a port only on the
+│   │                           bench. Each platform is a PlatformPort and four functions
 │   └── winrt_ble/              Windows-only smply::winrt_ble, behind SMPLY_BUILD_WINRT.
 │                               Compiled by CI; exercised on the bench: see its README
 ├── support/                    shared by the tests and the examples, part of neither

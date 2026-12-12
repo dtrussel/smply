@@ -439,10 +439,11 @@ TEST_CASE("cancelling a finished upload is a no-op", "[upload][driver]")
 // Progress
 // ---------------------------------------------------------------------------
 
-TEST_CASE("progress is reported only on confirmed advance", "[upload][driver]")
+TEST_CASE("the session's progress reaches the callback, with the image's size", "[upload][driver]")
 {
-    // Never on send: progress read from what was put on the wire would
-    // overstate what the device stored.
+    // Which advances are reported is the session's rule
+    // (test_upload_session.cpp, "Progress"); this checks that the driver
+    // passes each one on, before it acts on the step that carried it.
     Fixture fixture;
 
     static_cast<void>(fixture.start());
@@ -458,17 +459,6 @@ TEST_CASE("progress is reported only on confirmed advance", "[upload][driver]")
 
     REQUIRE(fixture.outcome.progress.size() == 3);
     REQUIRE(fixture.outcome.progress.back().transferred == 100);
-}
-
-TEST_CASE("a repeated offset reports no progress", "[upload][driver]")
-{
-    Fixture fixture;
-
-    static_cast<void>(fixture.start());
-    fixture.respond(40);
-    fixture.respond(40);
-
-    REQUIRE(fixture.outcome.progress.size() == 1);
 }
 
 TEST_CASE("a device that already holds the image completes at once", "[upload][driver]")

@@ -5,10 +5,10 @@
 /// \file
 /// The I/O half of an upload: encode, send, decode, report.
 ///
-/// Every decision belongs to `upload_session.hpp`; this file only carries them
-/// out. Keeping the split that way is what makes the response table testable
-/// without a transport (ADR-0008), so resist putting a rule here -- if a
-/// condition needs deciding, it belongs in `on_response`.
+/// Every decision belongs to `upload_session.hpp`, down to each request's
+/// deadline and when progress is reported; this file only carries them out. Keeping the split that
+/// way is what makes the response table testable without a transport (ADR-0008), so resist putting
+/// a rule here -- if a condition needs deciding, it belongs in `on_response`.
 
 #include "groups/image/upload_session.hpp"
 #include "smply/groups/image.hpp"
@@ -38,7 +38,6 @@ class UploadDriver
 {
 public:
     UploadDriver(SmpClient& client, ImageSource& source, const UploadConfig& config,
-                 Duration first_chunk_timeout, Duration final_chunk_timeout, Duration chunk_timeout,
                  std::function<void(UploadProgress)> on_progress,
                  Callback<UploadResult> on_done) noexcept;
 
@@ -82,13 +81,14 @@ public:
     }
 
 private:
-    /// Encodes and sends \p request, or completes with the reason it could not.
-    void send(const UploadRequest& request);
+    /// Encodes and sends a `SendChunk` step's request with its deadline, or
+    /// completes with the reason it could not.
+    void send(const Step& step);
 
     /// Turns a raw response into an `UploadResponse` and drives the next step.
     void handle(Result<RawResponse> response);
 
-    /// Runs a step: send, complete, or fail.
+    /// Runs a step: report its progress, then send, complete, or fail.
     void advance(const Step& step);
 
     void finish(Result<UploadResult> outcome);
@@ -96,17 +96,12 @@ private:
     SmpClient* client_;
     ImageSource* source_;
     UploadConfig config_;
-    Duration first_chunk_timeout_;
-    Duration final_chunk_timeout_;
-    Duration chunk_timeout_;
     std::function<void(UploadProgress)> on_progress_;
     Callback<UploadResult> on_done_;
 
     UploadState state_;
     RequestHandle request_;
     std::array<std::byte, kUploadBufferSize> buffer_{};
-    /// The last offset reported to `on_progress_`, so a repeat is not reported.
-    std::uint64_t reported_off_ = 0;
     bool active_ = false;
     /// True while `start()` or `restart()` is on the stack.
     ///

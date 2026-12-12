@@ -375,7 +375,12 @@ offset repeatedly ⇒ bounded then `Fail` · server returns `off == 0` mid-uploa
 image) ⇒ `Complete` with nothing transferred · `EBUSY`/`ENOMEM` ⇒ bounded retry,
 other `rc` ⇒ immediate `Fail` · chunk timeout ⇒ retransmit the identical
 request, bounded · a retransmitted first packet stays a first packet · progress
-resets both the retry and the no-progress budgets · final chunk shorter than
+resets both the retry and the no-progress budgets · every returned request
+already recorded, a resume's first packet included · each of the three
+deadlines going to the right request, a tiny image's only packet taking the
+first-chunk one, and a retransmission keeping its request's · progress only on
+a confirmed advance, never on a repeated offset, a retry or a failure, back to
+zero on a restart, and the last advance on completion · final chunk shorter than
 `chunk_size` · image smaller than one chunk · resume adopts the device's offset
 **without** charging the no-progress budget, upwards or downwards.
 
@@ -389,11 +394,11 @@ budget of exactly 32 bytes of payload accepted.
 What reaches the wire and when the callbacks fire, not what the rules are:
 the first packet byte-for-byte against a hand-derived vector · later packets
 carrying only `off` and `data` · `upgrade` present only when asked for · the
-each of the three deadlines going to the right request — `kFirstChunkTimeout`
-for a first packet, `kFinalChunkTimeout` for the chunk whose `off + length`
-reaches the image size (A19), `chunk_timeout` for the rest · a
+session's deadline reaching the client — `kFirstChunkTimeout` for a first
+packet, `kFinalChunkTimeout` for the chunk whose `off + length` reaches the
+image size (A19), `chunk_timeout` for the rest · a
 timeout retransmitting an **identical payload under a new sequence number** ·
-progress only on confirmed advance, and not on a repeated offset · completion
+the session's progress reaching the callback with the image's size · completion
 **exactly once** under success, cancel, double-cancel, disconnect and
 destruction · a stale handle unable to cancel a later upload · a second
 concurrent upload refused · resume re-sending a first packet and continuing
@@ -824,9 +829,12 @@ Its pure parts are in the unit suite (`test_serial_port_config.cpp`):
   lines, CRC failures and `reset()`.
 
 `tests/serial_port/test_serial_port.cpp` puts the adapter on the slave end of a
-pseudo-terminal and plays the device on the master end:
-* frames written and deframed both ways;
+pseudo-terminal and plays the device on the master end. Everything but the
+POSIX system calls is `serial_link_core.cpp`, which the Win32 half links too,
+so these cases are the CI evidence for both platforms' shared behaviour:
+* frames written and deframed both ways, every written byte counted once;
 * noise ignored and counted, and an over-long line dropped and counted;
+* a packet the listener sees already counted in `counters()`;
 * a hang-up delivering exactly one `on_disconnected()`;
 * `close()` idempotent, and silent even for a packet already queued in the
   `Dispatcher`;

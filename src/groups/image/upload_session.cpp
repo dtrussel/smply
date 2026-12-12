@@ -71,6 +71,48 @@ constexpr std::size_t kChunkDataHeaderSize = bstr_header_size(limits::kUploadChu
     return Step{.action = Action::SendChunk, .request = request, .error = {}, .match = {}};
 }
 
+/// The deadline of \p request.
+///
+/// The first chunk may trigger an implicit erase of unbounded duration (A7);
+/// the final one is answered only after the device has hashed the whole image
+/// out of flash, when it has the image check enabled (A19). Both are
+/// proportional to something the client does not control, so each gets its
+/// own deadline. A first packet that is also the last chunk -- a tiny image --
+/// takes the first-chunk one, because that is the larger unknown.
+[[nodiscard]] Duration timeout_for(const UploadRequest& request, const UploadConfig& config)
+{
+    if (request.first_packet) {
+        return config.first_chunk_timeout;
+    }
+    if (request.off + request.length == config.image_size) {
+        return config.final_chunk_timeout;
+    }
+    return config.chunk_timeout;
+}
+
+/// Completes a decision before it leaves the session: a request to send is
+/// recorded, so a retransmission can repeat it, and given its deadline; and a
+/// confirmed advance not yet reported becomes the step's progress. Every
+/// public entry point returns through here, so no caller has an order to keep.
+[[nodiscard]] Step settle(UploadState& state, const UploadConfig& config, Step step)
+{
+    if (step.action == Action::SendChunk) {
+        state.in_flight_off = step.request.off;
+        state.in_flight_len = step.request.length;
+        state.in_flight_first_packet = step.request.first_packet;
+        state.phase = Phase::Sending;
+        step.timeout = timeout_for(step.request, config);
+    }
+    const bool may_report = step.action == Action::SendChunk || step.action == Action::Complete;
+    if (may_report && state.confirmed_off != state.reported_off) {
+        // Only when it moved -- and read from confirmed_off, never from what
+        // was put on the wire.
+        state.reported_off = state.confirmed_off;
+        step.progress = state.confirmed_off;
+    }
+    return step;
+}
+
 /// True for the two device errors that mean "ask again shortly".
 [[nodiscard]] bool is_transient(const Error& error) noexcept
 {
@@ -157,7 +199,9 @@ Result<std::uint32_t> compute_chunk_size(const ChunkBudget& budget, const FirstP
     return static_cast<std::uint32_t>(capped);
 }
 
-Step plan_next(const UploadState& state, const UploadConfig& config)
+namespace {
+
+[[nodiscard]] Step decide_next(const UploadState& state, const UploadConfig& config)
 {
     if (state.phase == Phase::Failed) {
         return refuse("upload: session already failed");
@@ -173,7 +217,7 @@ Step plan_next(const UploadState& state, const UploadConfig& config)
     return send_from(state, config);
 }
 
-Step resume(UploadState& state, const UploadConfig& config)
+[[nodiscard]] Step decide_resume(UploadState& state, const UploadConfig& config)
 {
     if (state.phase != Phase::Suspended) {
         return refuse("upload: no suspended session");
@@ -182,18 +226,11 @@ Step resume(UploadState& state, const UploadConfig& config)
     state.phase = Phase::Idle;
     state.retries = 0;
     state.consecutive_no_progress = 0;
-    return plan_next(state, config);
+    return decide_next(state, config);
 }
 
-void record_sent(UploadState& state, const UploadRequest& request)
-{
-    state.in_flight_off = request.off;
-    state.in_flight_len = request.length;
-    state.in_flight_first_packet = request.first_packet;
-    state.phase = Phase::Sending;
-}
-
-Step on_response(UploadState& state, const UploadResponse& response, const UploadConfig& config)
+[[nodiscard]] Step decide_response(UploadState& state, const UploadResponse& response,
+                                   const UploadConfig& config)
 {
     if (response.failure.has_value()) {
         if (is_transient(*response.failure) && state.retries < config.max_chunk_retries) {
@@ -309,6 +346,23 @@ Step on_response(UploadState& state, const UploadResponse& response, const Uploa
     state.first_packet_pending = false;
     state.retries = 0;
     return send_from(state, config);
+}
+
+} // namespace
+
+Step plan_next(UploadState& state, const UploadConfig& config)
+{
+    return settle(state, config, decide_next(state, config));
+}
+
+Step resume(UploadState& state, const UploadConfig& config)
+{
+    return settle(state, config, decide_resume(state, config));
+}
+
+Step on_response(UploadState& state, const UploadResponse& response, const UploadConfig& config)
+{
+    return settle(state, config, decide_response(state, response, config));
 }
 
 } // namespace smply::upload
