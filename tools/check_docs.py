@@ -16,11 +16,14 @@ Enforces that documentation stays a first-class product artefact:
   R5  every path in architecture.md's repository-layout tree exists;
   R6  no development-phase ID (P<n>) in a living document or a source file --
       the history is in git (ADR-0018). ADR bodies are exempt: they are
-      immutable records.
+      immutable records;
+  R7  the version is stated once: the newest released heading in
+      CHANGELOG.md and the first supported row of SECURITY.md's table agree
+      with project(VERSION) in CMakeLists.txt.
 
 R1 needs a diff base and, for the escape hatch, a pull-request body. Outside a
 PR (a plain branch push, or a local run) neither exists; R1 is then skipped
-with a message rather than failing. R2-R6 always run.
+with a message rather than failing. R2-R7 always run.
 
 Usage:
     tools/check_docs.py [--base REF] [--verbose]
@@ -509,6 +512,36 @@ def rule_6_no_phase_ids() -> list[str]:
     return errors
 
 
+PROJECT_VERSION = re.compile(r"project\s*\(\s*smply\b[^)]*?\bVERSION\s+(\d+)\.(\d+)\.(\d+)", re.S)
+CHANGELOG_RELEASE = re.compile(r"^## \[(\d+)\.(\d+)\.(\d+)\]", re.M)
+SECURITY_SUPPORTED = re.compile(r"^\|\s*(\d+)\.(\d+)\.x\s*\|\s*\u2705", re.M)
+
+
+def rule_7_version_consistency() -> list[str]:
+    errors: list[str] = []
+    cmake = (REPO / "CMakeLists.txt").read_text(encoding="utf-8")
+    match = PROJECT_VERSION.search(cmake)
+    if not match:
+        return ["CMakeLists.txt: no project(smply ... VERSION x.y.z) found"]
+    version = tuple(int(part) for part in match.groups())
+    shown = ".".join(str(part) for part in version)
+
+    release = CHANGELOG_RELEASE.search((REPO / "CHANGELOG.md").read_text(encoding="utf-8"))
+    if not release:
+        errors.append("CHANGELOG.md: no released '## [x.y.z]' heading found")
+    elif tuple(int(part) for part in release.groups()) != version:
+        errors.append(f"CHANGELOG.md: newest release is {'.'.join(release.groups())}, "
+                      f"but CMakeLists.txt says {shown}")
+
+    supported = SECURITY_SUPPORTED.search((REPO / "SECURITY.md").read_text(encoding="utf-8"))
+    if not supported:
+        errors.append("SECURITY.md: no supported '| x.y.x | \u2705 |' row found")
+    elif tuple(int(part) for part in supported.groups()) != version[:2]:
+        errors.append(f"SECURITY.md: supports {'.'.join(supported.groups())}.x, "
+                      f"but the released version is {shown}")
+    return errors
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", help="git ref to diff against for R1")
@@ -522,6 +555,7 @@ def main() -> int:
         ("R4 public symbols documented", rule_4_public_symbols_documented()),
         ("R5 layout tree exists", rule_5_layout_tree_exists(args.verbose)),
         ("R6 no development-phase IDs", rule_6_no_phase_ids()),
+        ("R7 version consistency", rule_7_version_consistency()),
     ]
 
     failed = False
@@ -536,7 +570,7 @@ def main() -> int:
         print("\nSee docs/quality-gates.md section 11 and ADR-0013.", file=sys.stderr)
         return 1
 
-    print("documentation gate OK (R1-R6)")
+    print("documentation gate OK (R1-R7)")
     return 0
 
 

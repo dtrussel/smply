@@ -55,8 +55,13 @@ defects that no simulated test could:
 * the report misread the retransmission that hid.
 
 ([`docs/protocol-notes.md`](docs/protocol-notes.md) §9.) The serial framing is
-tested against a transcription of Zephyr's source, but has not yet been used
-against a device.
+tested against a transcription of Zephyr's source, and the reference serial
+port adapter has updated a BL54L15 over its console UART.
+
+**Simulator-verified only:** the multi-image update (ADR-0021, ADR-0022) and
+the direct-XIP update (ADR-0025) have run against the simulator and the stub
+device, not yet against a device that exercises them. `docs/roadmap.md` lists
+the bench runs that would close each gap.
 
 **Deliberately not done: the 1.0 declaration.** Promising compatibility is a
 decision somebody makes, not a side-effect of the packaging being finished

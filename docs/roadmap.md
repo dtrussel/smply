@@ -66,6 +66,24 @@ None of these can be closed from a container.
   cross-check's HCI capture needs BTVS running elevated. A runner registered as
   a service can do that and an interactive session cannot.
 
+## Road to 1.0 (proposed)
+
+The 1.0 declaration is a decision, not a side-effect (ADR-0016). This section
+is a **proposal** for what would earn it, from a whole-project review on
+2026-12-12. Nothing here is decided. Accepting it means writing an ADR of 1.0
+criteria; until then, treat these as backlog items with a shared "When".
+
+| Item | When |
+| ---- | ---- |
+| **Tag the releases.** `CHANGELOG.md` declares 0.1.0, 0.2.0 and 0.3.0, and its compare links name `v0.2.0` and `v0.3.0`, but the repository has no tags and no GitHub releases. So the links are dead and a consumer cannot `FetchContent` a version by tag. Tag each release commit, then add a `release.yml` that builds a GitHub release from a pushed tag and refuses one whose CHANGELOG section is missing (`check_docs.py` R7 already checks the versions agree). Pushing tags is outward-facing and needs the maintainer's go-ahead. | now: the maintainer names the release commits |
+| **Cut 0.4.0.** `[Unreleased]` has gathered changes since 2026-10-09, including behaviour changes (`Disconnected` image-source failures, `Error::os_error`). Release them, and bump `SECURITY.md`'s table with `project(VERSION)` (R7 fails otherwise). | with the tags |
+| **A short getting-started page.** `api.md` and `design.md` are about 1,800 lines each, and nothing shorter shows a newcomer how to build, consume the package, write a `Transport` and run one update. A `docs/getting-started.md` that the README links, with `api.md` staying the reference. | before 1.0, or when the first outside consumer asks |
+| **Hardware acceptance for every advertised feature.** Close the three bench gaps above (multi-image, direct-XIP, the `smply-bench` runner) and O7's USB-CDC run, or state in the README that a feature is simulator-verified only. The README now says so for multi-image and direct-XIP. | before 1.0 |
+| **Freeze the public surface.** Settle the "one `poll` and one `next_deadline`" backlog row (ADR-0003, ADR-0004), the last known breaking change, by doing it or recording that it will not be done. Decide whether `dfu_app::UpdateRun` or an equivalent belongs in the installed surface: out-of-tree consumers get only the two-clock pump today (ADR-0016). | before 1.0 |
+| **Analysis parity on Windows.** clang-tidy on the Windows runner for `winrt_ble` and the Win32 serial half, which are the two "Transports and examples" rows below. | before 1.0 |
+| **An ABI check in CI.** `SOVERSION` is set, but nothing checks it. From 1.0 on, compare the shared library against the last release (for example with abi-compliance-checker) and fail on an unbumped break. | at 1.0 |
+| **An outside review of `src/dfu/update_state_machine.cpp` and `security.md`.** At about 1,200 lines the state machine is the largest unit, and most of the history was written by one maintainer and coding agents. | before 1.0 |
+
 ## Open questions
 
 Resolving a question means an ADR or a documentation change, not a code

@@ -36,8 +36,8 @@ what a version number promises, and
 
 | Version | Supported |
 | ------- | --------- |
-| 0.1.x   | ✅ |
-| < 0.1   | ❌ (no such release) |
+| 0.3.x   | ✅ |
+| < 0.3   | ❌ |
 
 ## Reporting a vulnerability
 

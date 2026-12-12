@@ -434,6 +434,18 @@ expect_fail "check_docs R6 rejects a development-phase ID in a source comment" \
     python3 tools/check_docs.py
 restore src/version.cpp
 
+# 11c. Docs R7: the version stated in one place and not another. Each case
+# rewrites the one row the rule reads, so it cannot pass by matching nothing.
+substitute "$WORK/SECURITY.md" 's/^| \([0-9]*\)\.\([0-9]*\)\.x   | ✅ |/| 9.9.x   | ✅ |/'
+expect_fail "check_docs R7 rejects a SECURITY.md supported version that is not the release" \
+    python3 tools/check_docs.py
+restore SECURITY.md
+
+substitute "$WORK/CHANGELOG.md" 's/^## \[Unreleased\]/## [Unreleased]\n\n## [9.9.9] - 2099-01-01/'
+expect_fail "check_docs R7 rejects a CHANGELOG release that is not project(VERSION)" \
+    python3 tools/check_docs.py
+restore CHANGELOG.md
+
 # 12 and 13. Consumer flag-leak guard, at configure time and at compile time.
 # Both layers are checked: the configure-time assertion gives the good error
 # message, the compile of tests/interface_flags is the ground truth behind it.
