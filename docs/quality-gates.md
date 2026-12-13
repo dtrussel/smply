@@ -39,6 +39,7 @@ A18–A24).
 | `gate-self-check` | ubuntu-latest, with `gates` | Clang 21 | C++20 | `tools/verify_gates.sh` — proves each gate rejects a violation |
 | `nightly-fuzz-soak` | ubuntu-latest | Clang 21 | C++20 | 30 min per target, in its own scheduled workflow (*advisory*, opens an issue on a find) |
 | `osv-scan` (`osv.yml`) | ubuntu-latest | — | — | OSV, asked about each pinned commit (`tools/osv_query.py`): weekly, on demand, and on any change to what is pinned or to the scan (*advisory* about findings; a scan that established nothing **does** fail, canary included) |
+| `release` (`release.yml`) | ubuntu-latest | GCC 15 | C++20 | on a pushed `vX.Y.Z` tag: `tools/release_notes.py` refuses a tag that is not `project(VERSION)`, has no CHANGELOG section, or is not on `main`; then the `linux-gcc-release` build and tests at the tag, and a GitHub release with the CHANGELOG section as notes and the tag's SBOM attached. Run by hand with a tag to backfill a release cut before the workflow existed, without the build (CONTRIBUTING.md) |
 | `hil` (`hil.yml`) | **self-hosted** Windows runner labelled `smply-bench` | MSVC v143 | C++20 | `windows-hil` preset, then `tests/hil/run_hil.py` over the NUCLEO-WB55RG bench (`tests/hil/README.md`; the BL54L15 bench is run with `--profile bl54l15`, by hand). `tests/hil/crosscheck.py`, the third-party comparison, is deliberately **not** in this workflow: its HCI half needs BTVS running elevated, which is a runner-configuration question that belongs with commissioning rather than with the case suite. *Advisory*, `continue-on-error`, on demand only; **no runner is registered yet**, so it has never run in CI — the suite has run from the bench by hand. Verdicts are pass / fail / **unavailable**; a missing bench is never a pass (ADR-0015) |
 
 Minimum supported toolchains are GCC 11, Clang 14 and MSVC 19.30 (ADR-0001).
@@ -562,6 +563,9 @@ transitively while leaving the former empty.
   `## [x.y.z]` heading of `CHANGELOG.md`, or the first supported `x.y.x` row of
   `SECURITY.md`'s table, disagrees with `project(VERSION)` in `CMakeLists.txt`.
   A release that bumps one and forgets another fails here.
+  `tools/release_notes.py`, which `release.yml` runs before it publishes,
+  extends the same check to the tag: `vX.Y.Z` must be `project(VERSION)`,
+  have a `## [X.Y.Z]` section and its link reference, and be on `main`.
 
 R1 needs a diff base and a pull-request body. A plain branch push or a local run
 has neither, so R1 is skipped with a message and the other rules still run. A

@@ -446,6 +446,30 @@ expect_fail "check_docs R7 rejects a CHANGELOG release that is not project(VERSI
     python3 tools/check_docs.py
 restore CHANGELOG.md
 
+# 11d. The release check (tools/release_notes.py), which release.yml runs
+# before publishing. The scratch copy has no history, so --skip-ancestry: the
+# "only what is on main" half is exercised by hand (CONTRIBUTING.md), not here.
+# The version is read from the tree, so these cases follow every release.
+RELEASED="$(python3 -c 'import re,sys; print(".".join(re.search(r"project\s*\(\s*smply\b[^)]*?\bVERSION\s+(\d+)\.(\d+)\.(\d+)", open(sys.argv[1]).read(), re.S).groups()))' "$WORK/CMakeLists.txt")"
+RELEASED_RE="${RELEASED//./\\.}"
+expect_ok "release_notes accepts the released version" \
+    python3 tools/release_notes.py "v$RELEASED" --skip-ancestry
+expect_fail_matching "release_notes rejects a tag that is not project(VERSION)" \
+    'project\(VERSION\) says' \
+    python3 tools/release_notes.py v9.9.9 --skip-ancestry
+
+substitute "$WORK/CHANGELOG.md" "s/^## \[$RELEASED_RE\]/## [$RELEASED-renamed]/"
+expect_fail_matching "release_notes rejects a version with no CHANGELOG section" \
+    "no '## \[$RELEASED_RE\]' section" \
+    python3 tools/release_notes.py "v$RELEASED" --skip-ancestry
+restore CHANGELOG.md
+
+substitute "$WORK/CHANGELOG.md" "/^\[$RELEASED_RE\]: /d"
+expect_fail_matching "release_notes rejects a section with no link reference" \
+    'link reference' \
+    python3 tools/release_notes.py "v$RELEASED" --skip-ancestry
+restore CHANGELOG.md
+
 # 12 and 13. Consumer flag-leak guard, at configure time and at compile time.
 # Both layers are checked: the configure-time assertion gives the good error
 # message, the compile of tests/interface_flags is the ground truth behind it.

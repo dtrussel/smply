@@ -539,6 +539,7 @@ smply/
 ├── .github/                    pull_request_template.md  dependabot.yml (Actions only)
 ├── .github/workflows/          ci.yml (the 15-job gate)  nightly-fuzz.yml
 │                               osv.yml — weekly dependency scan, advisory
+│                               release.yml — a GitHub release from a vX.Y.Z tag
 │                               hil.yml — self-hosted, advisory, no runner
 │                               registered and no schedule
 ├── tools/                      format.sh  lint.sh  coverage.sh  sources.sh
@@ -546,6 +547,7 @@ smply/
 │                               check_install.sh  sbom.py  cmake_deps.py (their shared parser)
 │                               verify_gates.sh  cppcheck-suppressions.txt
 │                               osv_query.py (the weekly OSV scan, by commit)
+│                               release_notes.py (release.yml's tag check and notes)
 └── docs/                       this documentation set + decisions/ + agents/ (how the
                                 Claude Code skills map onto it)
 ```
