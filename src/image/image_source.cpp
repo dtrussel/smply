@@ -41,7 +41,7 @@ Result<std::size_t> MemoryImageSource::read(std::uint64_t offset, MutBytes out)
     const auto available = detail::narrow_cast<std::size_t>(bytes_.size() - offset);
     const std::size_t wanted = std::min(available, out.size());
     const ConstBytes from = bytes_.subspan(detail::narrow_cast<std::size_t>(offset), wanted);
-    std::copy(from.begin(), from.end(), out.begin());
+    std::ranges::copy(from, out.begin());
     return wanted;
 }
 

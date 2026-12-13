@@ -151,7 +151,7 @@ PtyStub::PtyStub(StubDevice& device, ResetShape shape) : device_{&device}, shape
 PtyStub::~PtyStub()
 {
     stop();
-    const std::lock_guard<std::mutex> lock{mutex_};
+    const std::scoped_lock lock{mutex_};
     close_fd(master_);
     close_fd(keeper_);
     close_fd(retiring_master_);
@@ -185,7 +185,7 @@ void PtyStub::wake() const noexcept
 void PtyStub::deliver(std::vector<std::byte> message)
 {
     const std::vector<std::byte> framed = transport::frame_message(ConstBytes{message});
-    const std::lock_guard<std::mutex> lock{mutex_};
+    const std::scoped_lock lock{mutex_};
     write_locked(framed);
 }
 
@@ -200,7 +200,7 @@ void PtyStub::device_resetting(Error /*reason*/)
     // link does while the device is off the bus: a client retrying the path
     // meanwhile gets "no such port", which is what it must learn to retry.
     PtyPair next;
-    const std::lock_guard<std::mutex> lock{mutex_};
+    const std::scoped_lock lock{mutex_};
     std::error_code ignored;
     std::filesystem::remove(link_path_, ignored);
     if (!open_pair(next)) {
@@ -219,7 +219,7 @@ void PtyStub::device_resetting(Error /*reason*/)
 
 void PtyStub::device_booted()
 {
-    const std::lock_guard<std::mutex> lock{mutex_};
+    const std::scoped_lock lock{mutex_};
     if (shape_ == ResetShape::Cdc) {
         if (!next_slave_.empty()) {
             static_cast<void>(publish(link_path_, next_slave_));
@@ -263,7 +263,7 @@ void PtyStub::read_loop()
     while (!stop_.load()) {
         int master = -1;
         {
-            const std::lock_guard<std::mutex> lock{mutex_};
+            const std::scoped_lock lock{mutex_};
             if (retiring_master_ >= 0) {
                 close_fd(retiring_master_);
                 close_fd(retiring_keeper_);

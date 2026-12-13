@@ -72,8 +72,8 @@ std::vector<std::byte> build_demo_image(DemoVersion version, std::size_t body_si
     put16(out, static_cast<std::uint16_t>(kSha256Length));
     // Everything in std::uint32_t, and said so: mixing widths here is how a
     // pattern generator ends up depending on the platform's int size.
-    const auto seed = static_cast<std::uint32_t>(version.major) * 97U +
-                      static_cast<std::uint32_t>(version.minor) + version.build * 13U;
+    const auto seed = (static_cast<std::uint32_t>(version.major) * 97U) +
+                      static_cast<std::uint32_t>(version.minor) + (version.build * 13U);
     for (std::uint32_t i = 0; i < kSha256Length; ++i) {
         put8(out, static_cast<std::uint8_t>((i * 7U) ^ seed));
     }

@@ -362,7 +362,7 @@ TEST_CASE("every named group has a distinct name, and unnamed ones are 'unknown'
         const std::string_view name = smply::group_name(group);
         INFO("group " << smply::to_underlying(group));
         REQUIRE(name == expected);
-        REQUIRE(std::find(seen.begin(), seen.end(), name) == seen.end());
+        REQUIRE(std::ranges::find(seen, name) == seen.end());
         seen.push_back(name);
     }
 
