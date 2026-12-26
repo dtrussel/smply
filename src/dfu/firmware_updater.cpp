@@ -2,6 +2,7 @@
 
 #include "smply/dfu/firmware_updater.hpp"
 
+#include "detail/client_participant.hpp"
 #include "dfu/update_state_machine.hpp"
 #include "smply/error.hpp"
 #include "smply/groups/image.hpp"
@@ -121,12 +122,26 @@ std::string_view to_string(UpdateState state) noexcept
 ///
 /// If a condition needs deciding it belongs in `dfu::Machine`; keeping that
 /// line is what makes the whole failure table testable without a device.
-class FirmwareUpdater::Impl
+class FirmwareUpdater::Impl final : public detail::ClientParticipant
 {
 public:
-    Impl(SmpClient& client, ImageManagement& image, OsManagement& os) noexcept
+    /// Joins the client's poll() (ADR-0027): the updater's deadlines run from
+    /// SmpClient::poll(), and SmpClient::next_deadline() includes them.
+    Impl(SmpClient& client, ImageManagement& image, OsManagement& os)
         : client_{&client}, image_{&image}, os_{&os}
-    {}
+    {
+        detail::ClientAccess::attach(client, *this);
+    }
+
+    Impl(const Impl&) = delete;
+    Impl(Impl&&) = delete;
+    Impl& operator=(const Impl&) = delete;
+    Impl& operator=(Impl&&) = delete;
+
+    ~Impl()
+    {
+        detail::ClientAccess::detach(*client_, *this);
+    }
 
     [[nodiscard]] Result<void> start(std::span<const ImageTarget> targets, const UpdatePlan& plan,
                                      UpdateEventCallback on_event)
@@ -223,11 +238,12 @@ public:
         post(plain(Event::Kind::Cancel));
     }
 
-    void poll(TimePoint now)
+    void on_poll(TimePoint now) override
     {
         // Recorded first: every event is stamped with it, including those a
         // group callback raises between polls, and this is the only time the
-        // updater is given one.
+        // updater is given one. It is the client's poll() calling, after the
+        // client's own work.
         last_poll_ = now;
         if (!running_) {
             return;
@@ -243,6 +259,11 @@ public:
         if (const std::optional<TimePoint> due = next_deadline(); due.has_value() && now >= *due) {
             dispatch(plain(Event::Kind::Tick));
         }
+    }
+
+    [[nodiscard]] std::optional<TimePoint> participant_deadline() const noexcept override
+    {
+        return next_deadline();
     }
 
     [[nodiscard]] std::optional<TimePoint> next_deadline() const noexcept
@@ -368,7 +389,7 @@ private:
         case Effect::None:
         case Effect::Continue:
         case Effect::AwaitApply:
-            // The machine has armed what it waits for; `poll()` ticks it.
+            // The machine has armed what it waits for; the client's poll() ticks it.
             return;
 
         case Effect::QueryParameters:
@@ -681,16 +702,6 @@ Result<void> FirmwareUpdater::resume_after_reconnect()
 void FirmwareUpdater::reconnect_failed(Error error)
 {
     impl_->reconnect_failed(std::move(error));
-}
-
-void FirmwareUpdater::poll(TimePoint now)
-{
-    impl_->poll(now);
-}
-
-std::optional<TimePoint> FirmwareUpdater::next_deadline() const noexcept
-{
-    return impl_->next_deadline();
 }
 
 UpdateState FirmwareUpdater::state() const noexcept

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-#ifndef SMPLY_DFU_APP_DISPATCHER_WAIT_HPP
-#define SMPLY_DFU_APP_DISPATCHER_WAIT_HPP
+#ifndef SMPLY_RUN_DISPATCHER_WAIT_HPP
+#define SMPLY_RUN_DISPATCHER_WAIT_HPP
 
 /// \file
 /// The update run's real wait: the steady clock, and a condition variable
@@ -18,9 +18,8 @@
 /// wait.deliver_from(inbound);
 /// \endcode
 
-#include "dfu_app/update_run.hpp"
-
 #include "smply/clock.hpp"
+#include "smply/run/update_run.hpp"
 #include "smply/util/dispatcher.hpp"
 
 #include <chrono>
@@ -28,8 +27,11 @@
 #include <memory>
 #include <optional>
 
-namespace smply::dfu_app {
+namespace smply {
 
+/// `UpdateWait` over the steady clock: sleeps on a condition variable that the
+/// `Dispatcher` built with `waker()` wakes, and drains that dispatcher after
+/// every wake. Built and used on the client context only.
 class DispatcherWait final : public UpdateWait
 {
 public:
@@ -69,6 +71,6 @@ private:
     Dispatcher* dispatcher_ = nullptr;
 };
 
-} // namespace smply::dfu_app
+} // namespace smply
 
-#endif // SMPLY_DFU_APP_DISPATCHER_WAIT_HPP
+#endif // SMPLY_RUN_DISPATCHER_WAIT_HPP

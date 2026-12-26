@@ -12,14 +12,14 @@
 /// * **the device has to be found** before anything else happens (`scanner.*`);
 /// * **reconnection is a loop, not a statement.** After the reset the device is
 ///   gone for a second or two and the first attempts fail. The backoff lives in
-///   `smply::dfu_app::ReconnectPolicy`, shared with the portable tools so that
+///   `smply::ReconnectPolicy`, shared with the portable tools so that
 ///   CI exercises it on Linux -- none of the code in *this* file is ever run by
 ///   CI, so anything that can live over there does;
 /// * **giving up is a real outcome.** `reconnect_failed()` ends the update
 ///   rather than leaving the pump spinning, and this tool exits 4 for it.
 ///
 /// For the same reason the pump itself is shared: it is
-/// `smply::dfu_app::UpdateRun` (`support/dfu_app/update_run.hpp`), which the
+/// `smply::UpdateRun` (`smply/run/update_run.hpp`), which the
 /// component suite and `cli_dfu` run on every push. So are the update's flags,
 /// their checks and its output (`support/dfu_app/update_command.hpp`). What is
 /// left here is what a radio changes: finding the device, its own two modes,
@@ -33,11 +33,9 @@
 #include "scanner.hpp"
 #include "winrt_prelude.hpp"
 
-#include "dfu_app/dispatcher_wait.hpp"
-#include "dfu_app/reconnect_policy.hpp"
+#include "dfu_app/bench_reconnect.hpp"
 #include "dfu_app/update_command.hpp"
 #include "dfu_app/update_inputs.hpp"
-#include "dfu_app/update_run.hpp"
 
 #include "winrt_ble/winrt_ble_transport.hpp"
 
@@ -47,6 +45,9 @@
 #include "smply/groups/image.hpp"
 #include "smply/groups/os.hpp"
 #include "smply/result.hpp"
+#include "smply/run/dispatcher_wait.hpp"
+#include "smply/run/reconnect_policy.hpp"
+#include "smply/run/update_run.hpp"
 #include "smply/smp_client.hpp"
 #include "smply/util/dispatcher.hpp"
 
@@ -318,7 +319,7 @@ int main(int argc, char** argv)
     // attempts -- and there is no overall deadline: over a real radio, how
     // long an update may take is the updater's own timers' business.
     const UpdateRunSettings settings{
-        .reconnect = ReconnectSettings{},
+        .reconnect = dfu_app::bench_reconnect_settings(),
         .overall_timeout = std::nullopt,
         // What the updater is told when every attempt failed.
         .unreachable = Error{ErrorCode::Disconnected, "winrt_ble_dfu: could not reconnect"},

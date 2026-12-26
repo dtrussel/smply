@@ -25,10 +25,16 @@
 ///
 /// **Threading and lifetime.** As everywhere: one client context, and a
 /// callback never runs inside the call that started the operation
-/// (ADR-0003). The event callback runs from `poll()` or from `on_bytes()`, so
-/// whatever it captures must outlive the client, both groups **and** this
-/// updater -- all of which complete outstanding work in their destructors.
-/// Declare it first.
+/// (ADR-0003). The event callback runs from `SmpClient::poll()` or from
+/// `on_bytes()`, so whatever it captures must outlive the client, both groups
+/// **and** this updater -- all of which complete outstanding work in their
+/// destructors. Declare it first.
+///
+/// **One pump.** The updater has deadlines of its own -- the reconnect grace,
+/// the apply poll, the apply timeout -- and they run from the client's
+/// `poll()`: constructing the updater attaches it to its client, and
+/// `SmpClient::next_deadline()` includes them (ADR-0027). The application pumps
+/// the client and nothing else.
 
 #include "smply/bytes.hpp"
 #include "smply/clock.hpp"
@@ -403,7 +409,8 @@ class FirmwareUpdater
 {
 public:
     /// \param client The client; must outlive this updater, as must \p image
-    ///               and \p os.
+    ///               and \p os. The updater's deadlines join its `poll()`
+    ///               from here on (ADR-0027).
     FirmwareUpdater(SmpClient& client, ImageManagement& image, OsManagement& os) noexcept;
 
     FirmwareUpdater(const FirmwareUpdater&) = delete;
@@ -422,7 +429,7 @@ public:
     /// \return `InvalidState` if an update is already running, or
     ///         `InvalidArgument` for a plan that cannot be honoured. No event
     ///         is emitted from inside this call; the first arrives on the next
-    ///         `poll()`.
+    ///         `SmpClient::poll()`.
     [[nodiscard]] Result<void> start(ImageSource& source, const UpdatePlan& plan,
                                      UpdateEventCallback on_event);
 
@@ -458,7 +465,7 @@ public:
     [[nodiscard]] Result<void> confirm();
 
     /// Abandons the update. The callback receives `Cancelled` on the next
-    /// `poll()`. Nothing already written to the device is undone -- if a swap
+    /// `SmpClient::poll()`. Nothing already written to the device is undone -- if a swap
     /// was scheduled, the report says a revert is pending.
     void cancel() noexcept;
 
@@ -470,14 +477,6 @@ public:
 
     /// Tells the updater the application has given up reconnecting. Terminal.
     void reconnect_failed(Error error);
-
-    /// Drives the updater's own deadlines and deferred work. Call it alongside
-    /// `SmpClient::poll()`.
-    void poll(TimePoint now);
-
-    /// The earliest point at which `poll()` has something to do, or
-    /// `std::nullopt`.
-    [[nodiscard]] std::optional<TimePoint> next_deadline() const noexcept;
 
     [[nodiscard]] UpdateState state() const noexcept;
 

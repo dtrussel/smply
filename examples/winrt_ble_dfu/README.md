@@ -17,7 +17,7 @@ This program was written on Linux, where it cannot be compiled, and the
 | Claim | Status |
 | ----- | ------ |
 | It compiles and links | **verified** by CI |
-| The reconnect backoff and give-up schedule | **verified** — `smply::dfu_app::ReconnectPolicy` is unit-tested, and `cli_dfu --flaky-reconnect` drives it on every push |
+| The reconnect backoff and give-up schedule | **verified** — `smply::ReconnectPolicy` is unit-tested, and `cli_dfu --flaky-reconnect` drives it on every push |
 | Reading firmware off disk | **verified** — the same `FileImageSource` `cli_dfu` uses |
 | What Zephyr advertises, and the active-scan requirement | **verified against Zephyr's source** (protocol-notes §8, S22); the device advertised the SMP UUID and was found by it |
 | Connecting by address and a whole update over the air | **verified on hardware** — `Completed` in both directions, about 26 s for a 134 KiB image including the device's 6 s reboot |
@@ -91,9 +91,10 @@ is a default rather than a requirement.
 3. **`scanner.cpp`** — turning "the device on my desk" into an address.
    Scanning is the application's job, never the transport's (ADR-0005).
 
-The pump and the reconnect backoff are *not* in this directory: they are
-`support/dfu_app/update_run.hpp` and `support/dfu_app/reconnect_policy.hpp`,
-shared with `cli_dfu` and the component suite. Nothing here is
+The pump and the reconnect backoff are *not* in this directory: they are the
+installed `smply/run/update_run.hpp` and `smply/run/reconnect_policy.hpp`, with
+the numbers from `support/dfu_app/bench_reconnect.hpp`, shared with `cli_dfu`
+and the component suite. Nothing here is
 run by CI, so anything that can live somewhere testable does.
 
 ## Static analysis

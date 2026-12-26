@@ -13,6 +13,7 @@
 /// assertions are on structured outcomes -- states, flags, hashes, counters --
 /// never on the timeline text (testing.md section 7).
 
+#include "dfu_app/bench_reconnect.hpp"
 #include "support/bench.hpp"
 #include "support/rig.hpp"
 
@@ -178,7 +179,7 @@ struct Session
         // with a policy that outlasts the longest reboot seen on the bench.
         static_cast<void>(rig.wait_disconnected(std::chrono::seconds{15}));
         rig.drop_link();
-        dfu_app::ReconnectSettings patient;
+        ReconnectSettings patient;
         patient.first_delay = std::chrono::milliseconds{500};
         patient.max_delay = std::chrono::seconds{4};
         patient.max_attempts = 12;
@@ -341,7 +342,7 @@ TEST_CASE("hil: an interrupted upload completes after a reconnect and resume", "
     const std::uint64_t reached = outcome.progress.back().transferred;
     CHECK(reached >= bytes.size() / 4); // the device really did store some of it
 
-    REQUIRE(s.rig.reconnect(dfu_app::ReconnectSettings{}).has_value());
+    REQUIRE(s.rig.reconnect(dfu_app::bench_reconnect_settings()).has_value());
     const auto resumed = s.rig.resume(outcome);
     REQUIRE(resumed.has_value());
     CHECK(resumed->transferred == bytes.size());

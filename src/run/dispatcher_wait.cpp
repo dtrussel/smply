@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-#include "dfu_app/dispatcher_wait.hpp"
+#include "smply/run/dispatcher_wait.hpp"
 
 #include <condition_variable>
 #include <mutex>
 #include <thread>
 
-namespace smply::dfu_app {
+namespace smply {
 
 struct DispatcherWait::Signal
 {
@@ -57,4 +57,4 @@ void DispatcherWait::sleep_for(Duration delay)
     std::this_thread::sleep_for(delay);
 }
 
-} // namespace smply::dfu_app
+} // namespace smply

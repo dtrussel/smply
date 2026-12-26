@@ -41,18 +41,15 @@ inline constexpr int kDefaultBudget = 4000;
 /// \return true if \p done became true within the budget.
 template<class Predicate>
 bool run_until(ServerSimulator& simulator, SmpClient& client, ManualClock& clock, Predicate done,
-               int budget = kDefaultBudget, Duration step = std::chrono::milliseconds{1},
-               FirmwareUpdater* updater = nullptr)
+               int budget = kDefaultBudget, Duration step = std::chrono::milliseconds{1})
 {
     for (int i = 0; i < budget; ++i) {
         if (done()) {
             return true;
         }
         simulator.pump(clock.now());
+        // One pump: an updater attached to the client runs from here too.
         client.poll(clock.now());
-        if (updater != nullptr) {
-            updater->poll(clock.now());
-        }
         clock.advance(step);
     }
     return done();
@@ -108,7 +105,6 @@ struct Fixture
     {
         simulator.pump(clock.now());
         client.poll(clock.now());
-        updater.poll(clock.now());
         clock.advance(by);
     }
 
@@ -116,7 +112,7 @@ struct Fixture
     bool run_until(Predicate done, int budget = kDefaultBudget,
                    Duration step = std::chrono::milliseconds{1})
     {
-        return smply::test::run_until(simulator, client, clock, done, budget, step, &updater);
+        return smply::test::run_until(simulator, client, clock, done, budget, step);
     }
 };
 

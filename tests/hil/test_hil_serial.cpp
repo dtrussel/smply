@@ -90,16 +90,14 @@ struct Pump
 
     /// Drains and polls until \p done holds or \p limit passes.
     bool until(SmpClient& client, const std::function<bool()>& done,
-               std::chrono::milliseconds limit, FirmwareUpdater* updater = nullptr)
+               std::chrono::milliseconds limit)
     {
         const auto deadline = std::chrono::steady_clock::now() + limit;
         while (std::chrono::steady_clock::now() < deadline) {
             inbound.drain();
             const TimePoint now = std::chrono::steady_clock::now();
+            // One pump: an updater attached to the client runs from here too.
             client.poll(now);
-            if (updater != nullptr) {
-                updater->poll(now);
-            }
             if (done()) {
                 return true;
             }
@@ -354,7 +352,7 @@ TEST_CASE("hil: serial -- a whole update over the console UART (exploratory)",
     while (!finished.has_value() && std::chrono::steady_clock::now() < deadline) {
         static_cast<void>(pump.until(
             client, [&] { return finished.has_value() || reconnect || confirm; },
-            std::chrono::seconds{1}, &updater));
+            std::chrono::seconds{1}));
         if (reconnect) {
             reconnect = false;
             links.back()->close();

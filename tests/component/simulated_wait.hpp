@@ -5,7 +5,7 @@
 /// \file
 /// The update run's wait seam, under `ManualClock`, over the component fixture.
 ///
-/// `dfu_app::UpdateRun` waits through `dfu_app::UpdateWait`. The real adapter
+/// `UpdateRun` waits through `UpdateWait`. The real adapter
 /// blocks on a condition variable and reads the steady clock; this one is the
 /// other adapter: a wait is one *device turn* of the simulation. Time moves
 /// only here and in `sleep_for()`, so every reconnect delay a test asserts is
@@ -19,9 +19,8 @@
 
 #include "harness.hpp"
 
-#include "dfu_app/update_run.hpp"
-
 #include "smply/clock.hpp"
+#include "smply/run/update_run.hpp"
 
 #include <chrono>
 #include <cstddef>
@@ -32,7 +31,7 @@
 
 namespace smply::test {
 
-class SimulatedWait final : public dfu_app::UpdateWait
+class SimulatedWait final : public UpdateWait
 {
 public:
     /// \param step How far one turn moves the clock: the simulation's

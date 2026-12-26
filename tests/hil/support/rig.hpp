@@ -21,7 +21,7 @@
 
 #include "support/bench.hpp"
 
-#include "dfu_app/reconnect_policy.hpp"
+#include "dfu_app/bench_reconnect.hpp"
 #include "winrt_ble/winrt_ble_transport.hpp"
 
 #include "smply/clock.hpp"
@@ -32,6 +32,7 @@
 #include "smply/groups/statistics.hpp"
 #include "smply/image_source.hpp"
 #include "smply/result.hpp"
+#include "smply/run/reconnect_policy.hpp"
 #include "smply/smp_client.hpp"
 #include "smply/util/dispatcher.hpp"
 
@@ -80,7 +81,7 @@ struct UpdateHooks
     /// Confirm when asked (the default mode's pause). False leaves the update
     /// parked in `AwaitingConfirmation`, and `update()` returns on its deadline.
     bool auto_confirm = true;
-    dfu_app::ReconnectSettings reconnect{};
+    ReconnectSettings reconnect{dfu_app::bench_reconnect_settings()};
     Duration deadline{std::chrono::minutes{5}};
 };
 
@@ -126,7 +127,7 @@ public:
     [[nodiscard]] Result<void> connect();
     /// Retries `connect()` on the policy's schedule until it works or the
     /// policy is exhausted.
-    [[nodiscard]] Result<void> reconnect(const dfu_app::ReconnectSettings& settings);
+    [[nodiscard]] Result<void> reconnect(const ReconnectSettings& settings);
     /// Closes the current link without telling the client -- what an
     /// application does when *it* decides to go away. The client learns of it
     /// the way it would of a failed medium: its next send fails.

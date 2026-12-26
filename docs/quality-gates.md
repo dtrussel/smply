@@ -527,6 +527,12 @@ may include neither `cbor/` nor `smp_client.hpp`, so parsing a firmware file
 can never come to depend on the SMP client. Both tables are at the top of the
 script, and `verify_gates.sh` proves each rule fires.
 
+And it fails if a core header or a `src/` file includes a header of a separate
+target that `libsmply` never links: `smply::util`, `smply::asyncutil` or
+`smply::run` (architecture.md §5). Only the target's own sources may include
+its headers. For the header-only targets this is the only check there is,
+because nothing would fail to link.
+
 Plus the `windows-msvc` matrix job, which builds the core with WinRT off (§1),
 and a configure-time assertion in `tests/interface_flags/` that smply's
 interface does not propagate its strict warning set — checking both
@@ -657,8 +663,8 @@ Every part of the arrangement is load-bearing:
 
 What the package contains, and why each excluded target is excluded, is
 [ADR-0016](decisions/ADR-0016-installed-package-and-versioning.md):
-`smply::smply`, `smply::util`, `smply::transport_common` and
-`smply::asyncutil` ship;
+`smply::smply`, `smply::util`, `smply::transport_common`,
+`smply::asyncutil` and `smply::run` (ADR-0027) ship;
 `smply::minicbor`, `smply::dfu_app`, `smply::dfu_package` (ADR-0021),
 `smply::winrt_ble` and the test doubles do not. The installed prefix does also contain QCBOR's headers and config package —
 QCBOR's own install rules run alongside ours — which is a packaging fact, not an

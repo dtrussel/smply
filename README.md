@@ -31,7 +31,8 @@ protocol, focused on **MCUboot firmware update (DFU)**.
   devices too.
 
 Around the core library:
-* **For application code:** `smply::asyncutil`, C++20 coroutines and
+* **For application code:** `smply::run`, which drives one update to its end
+  through three hooks; and `smply::asyncutil`, C++20 coroutines and
   `std::future` over the callbacks, for code that would rather read as a
   sequence.
 * **For adapter authors:** `smply::Dispatcher` (a thread-marshalling helper
@@ -84,11 +85,13 @@ updater.start(source, {}, [&](const smply::UpdateEvent& event) {
 });
 
 while (busy) {                       // the application owns the pump
-    const auto now = std::chrono::steady_clock::now();
-    client.poll(now);
-    updater.poll(now);
+    client.poll(std::chrono::steady_clock::now());   // the updater's timers too
 }
 ```
+
+Or let `smply::run` own that loop: `smply::UpdateRun` starts the update,
+reconnects through a hook the application supplies, asks it to approve the new
+image, and returns when the update ends ([`docs/api.md`](docs/api.md)).
 
 The other groups are single requests over the same client, each completing on
 a later `poll()`. A setting's value is bytes, in whatever encoding the device
@@ -145,10 +148,11 @@ find_package(smply REQUIRED)
 target_link_libraries(my_app PRIVATE smply::smply)
 ```
 
-The package installs four targets: `smply::smply`, `smply::util` (the
+The package installs five targets: `smply::smply`, `smply::util` (the
 thread-marshalling helper an adapter needs), `smply::transport_common` (the
-portable BLE framing, send admission and serial framing an adapter needs) and
-`smply::asyncutil` (C++20 coroutines and `std::future` over the callbacks). `add_subdirectory`
+portable BLE framing, send admission and serial framing an adapter needs),
+`smply::asyncutil` (C++20 coroutines and `std::future` over the callbacks) and
+`smply::run` (the update run, [ADR-0027](docs/decisions/ADR-0027-one-pump-and-the-installed-update-run.md)). `add_subdirectory`
 and `FetchContent` work too, and `tools/check_install.sh` builds and runs a
 consumer all three ways on every push.
 [ADR-0016](docs/decisions/ADR-0016-installed-package-and-versioning.md) says

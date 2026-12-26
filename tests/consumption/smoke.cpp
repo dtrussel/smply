@@ -18,10 +18,18 @@
 
 #include <smply/async/future.hpp>
 #include <smply/async/task.hpp>
+#include <smply/dfu/firmware_updater.hpp>
 #include <smply/error.hpp>
+#include <smply/groups/image.hpp>
+#include <smply/groups/os.hpp>
 #include <smply/groups/settings.hpp>
 #include <smply/groups/statistics.hpp>
+#include <smply/run/dispatcher_wait.hpp>
+#include <smply/run/reconnect_policy.hpp>
+#include <smply/run/update_run.hpp>
 #include <smply/smp/header.hpp>
+#include <smply/smp_client.hpp>
+#include <smply/transport.hpp>
 #include <smply/util/dispatcher.hpp>
 #include <smply/version.hpp>
 
@@ -43,6 +51,26 @@ smply::async::Task<int> answer()
         co_await smply::async::await_result<int>([](auto done) { done(42); });
     co_return value.value_or(0);
 }
+
+/// A link that accepts every message and never answers: enough to construct a
+/// client, which the update run needs, without a device.
+class SilentTransport final : public smply::Transport
+{
+public:
+    [[nodiscard]] smply::Result<void> send(smply::ConstBytes /*message*/) override
+    {
+        return {};
+    }
+
+    [[nodiscard]] std::size_t max_message_size() const noexcept override
+    {
+        return 512;
+    }
+
+    void set_listener(smply::TransportListener* /*listener*/) noexcept override {}
+
+    void close() noexcept override {}
+};
 
 } // namespace
 
@@ -102,6 +130,29 @@ int main()
     if (!task.done() || task.result() != 42 || future.get().value_or(0) != 7) {
         std::cerr << "consumption check: asyncutil did not deliver\n";
         return EXIT_FAILURE;
+    }
+
+    // smply::run -- the update run (ADR-0027). UpdateRun's constructor and
+    // run(), and DispatcherWait's, are compiled into libsmply_run.a, so this
+    // fails to link if that target was not exported and installed. A run with
+    // no update started is refused, which needs no device. And the installed
+    // ReconnectSettings carries no bench's numbers: no attempts at all.
+    {
+        SilentTransport link;
+        smply::SmpClient client{link};
+        smply::ImageManagement image{client};
+        smply::OsManagement os{client};
+        smply::FirmwareUpdater updater{client, image, os};
+        smply::DispatcherWait wait;
+        smply::UpdateRun run{client, updater, wait, smply::UpdateRunSettings{},
+                             smply::UpdateRunHooks{}};
+        const smply::UpdateRunOutcome refused = run.run();
+        const smply::ReconnectPolicy policy;
+        if (refused.end != smply::RunEnd::Refused || !policy.exhausted() ||
+            client.next_deadline().has_value()) {
+            std::cerr << "consumption check: the update run did not behave\n";
+            return EXIT_FAILURE;
+        }
     }
 
     // smply::transport_common -- header-only, so this proves the *include root*

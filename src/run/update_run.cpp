@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-#include "dfu_app/update_run.hpp"
+#include "smply/run/update_run.hpp"
 
 #include <chrono>
 #include <utility>
 #include <variant>
 
-namespace smply::dfu_app {
+namespace smply {
 
 namespace {
 
@@ -83,8 +83,8 @@ UpdateRunOutcome UpdateRun::run()
 
     for (;;) {
         const TimePoint now = wait_.now();
+        // One pump: the client's poll() runs the updater's deadlines too.
         client_.poll(now);
-        updater_.poll(now);
         deliver();
 
         if (finished_.has_value()) {
@@ -229,7 +229,7 @@ UpdateRun::Episode UpdateRun::reconnect(std::optional<TimePoint> deadline)
 
 std::optional<TimePoint> UpdateRun::next_wake(std::optional<TimePoint> deadline) const
 {
-    return earliest(earliest(client_.next_deadline(), updater_.next_deadline()), deadline);
+    return earliest(client_.next_deadline(), deadline);
 }
 
-} // namespace smply::dfu_app
+} // namespace smply

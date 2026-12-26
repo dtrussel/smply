@@ -11,14 +11,13 @@
 #include "harness.hpp"
 #include "simulated_wait.hpp"
 
-#include "dfu_app/reconnect_policy.hpp"
-#include "dfu_app/update_run.hpp"
-
 #include "smply/dfu/firmware_updater.hpp"
 #include "smply/error.hpp"
 #include "smply/groups/image.hpp"
 #include "smply/groups/os.hpp"
 #include "smply/mcuboot_image.hpp"
+#include "smply/run/reconnect_policy.hpp"
+#include "smply/run/update_run.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_tostring.hpp>
@@ -37,30 +36,30 @@
 #include <variant>
 #include <vector>
 
+using smply::Approval;
 using smply::CommitBy;
 using smply::ConstBytes;
 using smply::ErrorCode;
 using smply::ImageError;
 using smply::ImageTarget;
+using smply::LinkAttempt;
 using smply::McubootMode;
 using smply::MemoryImageSource;
 using smply::ModeSource;
+using smply::ReconnectAttempt;
+using smply::ReconnectSettings;
+using smply::RunEnd;
 using smply::SmpClientConfig;
 using smply::UpdateEvent;
 using smply::UpdateMode;
 using smply::UpdatePlan;
 using smply::UpdateReport;
+using smply::UpdateRun;
+using smply::UpdateRunHooks;
+using smply::UpdateRunOutcome;
+using smply::UpdateRunSettings;
 using smply::UpdateState;
 using smply::Version;
-using smply::dfu_app::Approval;
-using smply::dfu_app::LinkAttempt;
-using smply::dfu_app::ReconnectAttempt;
-using smply::dfu_app::ReconnectSettings;
-using smply::dfu_app::RunEnd;
-using smply::dfu_app::UpdateRun;
-using smply::dfu_app::UpdateRunHooks;
-using smply::dfu_app::UpdateRunOutcome;
-using smply::dfu_app::UpdateRunSettings;
 using smply::test::ApplyOutcome;
 using smply::test::CommitOutcome;
 using smply::test::FakeTransport;
@@ -153,7 +152,7 @@ struct UpdateOutcome
 };
 
 /// Plays the part of the application, through the update run the examples use
-/// (support/dfu_app/update_run.hpp).
+/// (smply/run/update_run.hpp).
 ///
 /// The application's two jobs are the ones the updater deliberately refuses to
 /// do: reconnect after the reset, and decide whether the new image is good.
@@ -1492,7 +1491,33 @@ TEST_CASE("an idle updater ignores the operations that need a running update", "
     fixture.updater.cancel();
     fixture.updater.reconnect_failed(smply::Error{ErrorCode::Disconnected});
     CHECK(fixture.updater.state() == UpdateState::Idle);
-    CHECK(fixture.updater.next_deadline() == std::nullopt);
+    // And an idle updater adds nothing to the one pump's deadline.
+    CHECK(fixture.client.next_deadline() == std::nullopt);
+}
+
+TEST_CASE("a destroyed updater leaves the client's poll", "[dfu][update][pump]")
+{
+    // FirmwareUpdater attaches to its client to run its deadlines from
+    // SmpClient::poll() (ADR-0027). A second updater on the same client is
+    // destroyed mid-update; the client must not call through it again, which
+    // Clang's ASan would report as a use-after-free.
+    const std::vector<std::byte> update = make_firmware(kBodySize, 2, 0, 0, 2);
+    Fixture fixture;
+    fixture.simulator.load_slot(0, make_firmware(kBodySize, 1, 0, 0, 1));
+    MemoryImageSource source{ConstBytes{update}};
+    UpdateOutcome outcome;
+    {
+        smply::FirmwareUpdater second{fixture.client, fixture.management, fixture.os};
+        REQUIRE(second.start(source, UpdatePlan{}, outcome.handler()).has_value());
+        fixture.step();
+        CHECK(outcome.events > 0);
+    }
+    const std::size_t events = outcome.events;
+    for (int i = 0; i < 50; ++i) {
+        fixture.step(std::chrono::milliseconds{100});
+    }
+    CHECK(outcome.events == events);
+    CHECK(fixture.updater.state() == UpdateState::Idle);
 }
 
 TEST_CASE("cancelling before the transfer starts schedules nothing", "[dfu][update]")
@@ -1538,7 +1563,7 @@ TEST_CASE("a device that never drops the link is given up on after the grace per
     application.reboot_on_disconnect = false; // The link stays up.
     application.wait.when([&] { return outcome.disconnects > 0; },
                           [&] {
-                              CHECK(fixture.updater.next_deadline().has_value());
+                              CHECK(fixture.client.next_deadline().has_value());
                               fixture.simulator.reboot();
                           });
     REQUIRE(application.run());
@@ -1961,7 +1986,7 @@ TEST_CASE("two images, one reset, and image 0 confirmed only after the device ap
     application.wait.when(
         [&] { return fixture.updater.state() == UpdateState::AwaitingDeviceApply; },
         [&] {
-            CHECK(fixture.updater.next_deadline().has_value());
+            CHECK(fixture.client.next_deadline().has_value());
             CHECK(outcome.confirmations == 0);
         });
 
