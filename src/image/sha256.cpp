@@ -124,7 +124,7 @@ void Sha256::update(ConstBytes data) noexcept
         data = data.subspan(kSha256BlockSize);
     }
 
-    std::copy(data.begin(), data.end(), buffer_.begin());
+    std::ranges::copy(data, buffer_.begin());
     buffered_ = data.size();
 }
 

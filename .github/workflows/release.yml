@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# A GitHub release from a version tag (CONTRIBUTING.md, "Cutting a release").
+#
+# Two ways in:
+#
+# * Pushing a tag `vX.Y.Z`: the normal path. GitHub runs the workflow file of
+#   the tagged commit, so this applies to every release cut after this file
+#   exists.
+# * Run workflow (workflow_dispatch) with an existing tag: the backfill path,
+#   for v0.1.0-v0.3.0, which predate this file and whose tag pushes therefore
+#   trigger nothing. It runs main's workflow and takes the notes from main's
+#   CHANGELOG: v0.1.0's commit has no CHANGELOG at all. Both paths read the
+#   version from the tag's own CMakeLists.txt.
+#
+# tools/release_notes.py refuses a tag that disagrees with project(VERSION),
+# has no CHANGELOG section or link reference, or is not on main. Re-running is
+# safe: an existing release has its notes and assets replaced.
+name: release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to release, e.g. v0.3.0"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: release ${{ inputs.tag || github.ref_name }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      # Never interpolate the input into a script: it is passed as data.
+      TAG: ${{ inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The ancestry check needs origin/main, and the backfill needs the tag.
+          fetch-depth: 0
+
+      - name: Check the tag and write the notes
+        run: |
+          python3 tools/release_notes.py "$TAG" --ref "$TAG" \
+            -o "$RUNNER_TEMP/notes.md"
+
+      - name: Check out the tagged tree
+        run: git worktree add --detach "$RUNNER_TEMP/tagged" "$TAG"
+
+      # On a tag push only. A backfilled release was built and tested when it
+      # was cut; today's compilers never built it, and a new warning in a
+      # three-month-old commit is not a reason to withhold its release page.
+      - name: Install toolchain
+        if: github.event_name == 'push'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+      - name: Build and test the tagged commit
+        if: github.event_name == 'push'
+        working-directory: ${{ runner.temp }}/tagged
+        run: |
+          cmake --preset linux-gcc-release
+          cmake --build --preset linux-gcc-release
+          ctest --preset linux-gcc-release
+
+      # The tag's own sbom.py, so the SBOM describes the tag's pins. v0.1.0
+      # predates the script and is released without one.
+      - name: SBOM
+        working-directory: ${{ runner.temp }}/tagged
+        run: |
+          assets=()
+          if [[ -f tools/sbom.py ]]; then
+            sbom="$RUNNER_TEMP/smply-${TAG#v}.spdx.json"
+            python3 tools/sbom.py -o "$sbom"
+            assets+=("$sbom")
+          else
+            echo "::notice::$TAG predates tools/sbom.py; released without an SBOM"
+          fi
+          printf '%s\n' "${assets[@]}" > "$RUNNER_TEMP/assets.txt"
+
+      - name: Publish the release
+        run: |
+          mapfile -t assets < <(grep -v '^$' "$RUNNER_TEMP/assets.txt" || true)
+          title="smply ${TAG#v}"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release edit "$TAG" --title "$title" --notes-file "$RUNNER_TEMP/notes.md"
+            if [[ ${#assets[@]} -gt 0 ]]; then
+              gh release upload "$TAG" --clobber "${assets[@]}"
+            fi
+          else
+            gh release create "$TAG" --verify-tag --title "$title" \
+              --notes-file "$RUNNER_TEMP/notes.md" "${assets[@]}"
+          fi
+          echo "Released [$title]($(gh release view "$TAG" --json url --jq .url))" \
+            >> "$GITHUB_STEP_SUMMARY"

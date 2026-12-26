@@ -205,7 +205,7 @@ TEST_CASE("an operation that completes inline does not suspend", "[async][task]"
     // smply never does this (ADR-0003), but an application's own operation
     // might, and resuming from inside await_suspend() would be a bug.
     const auto body = []() -> Task<int> {
-        const Result<int> value = co_await await_result<int>([](auto done) { done(42); });
+        const Result<int> value = co_await await_result<int>([](const auto& done) { done(42); });
         co_return value.value_or(0);
     };
     Task<int> task = body();

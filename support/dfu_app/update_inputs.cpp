@@ -24,7 +24,7 @@ std::optional<std::pair<std::uint32_t, CommitBy>> parse_commit(std::string_view 
     }
     std::uint32_t image = 0;
     for (const char digit : text.substr(0, equals)) {
-        image = image * 10U + static_cast<std::uint32_t>(digit - '0');
+        image = (image * 10U) + static_cast<std::uint32_t>(digit - '0');
     }
     const std::string_view who = text.substr(equals + 1);
     if (who == "client") {
@@ -102,7 +102,7 @@ UpdateInputs::from_package(const std::string& path,
         return fail(ErrorCode::InvalidArgument, "package: cannot read the file");
     }
     // Bounded before anything is allocated: the size is the file's claim.
-    if (static_cast<std::uint64_t>(size) > dfu_package::kMaxPackageSize) {
+    if (std::cmp_greater(size, dfu_package::kMaxPackageSize)) {
         return fail(ErrorCode::MessageTooLarge, "package: larger than kMaxPackageSize");
     }
     std::vector<char> raw(static_cast<std::size_t>(size));

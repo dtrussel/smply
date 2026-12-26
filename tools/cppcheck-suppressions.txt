@@ -27,3 +27,12 @@ missingIncludeSystem
 # the syntaxError this file used to suppress. Same reasoning as declaring the
 # dependencies SYSTEM for clang-tidy (docs/quality-gates.md section 1).
 *:*/_deps/*
+
+# ---
+# Cppcheck 2.19 (ubuntu-latest's since Ubuntu 26.04) asks SerialDeframer's
+# counters() to return its member by const reference. It returns a 32-byte
+# snapshot by value on purpose, like the transports' deframe_counters() and
+# send_counters() beside it: a reference would change under the caller as
+# lines arrive and dangle with the deframer. The header is installed, so the
+# return type is stable surface too (CHANGELOG.md). Scoped to this one file.
+returnByReference:transports/serial/serial_framing.hpp

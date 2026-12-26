@@ -19,6 +19,15 @@
 #   must be uint16_t because the SMP header carries 16 bits
 #   (docs/protocol-notes.md section 2); the check would fight every protocol
 #   enumeration for no benefit.
+#
+# -modernize-use-designated-initializers: new in clang-tidy 21, it asks for
+#   every positional aggregate initialisation to name its fields. That is 67
+#   rewrites, mostly test vectors and two- or three-field structs such as
+#   {offset, length}. -Wextra already rejects a missing initialiser, and
+#   -Wconversion a reordered field of a different type; what remains, two
+#   swapped fields of one type, is what the tests are for. Designated
+#   initialisers stay welcome where a struct has many fields of one type; the
+#   check is off so that they are a judgement, not a rule.
 ---
 Checks: >
   -*,
@@ -41,6 +50,7 @@ Checks: >
   -misc-include-cleaner,
   modernize-*,
   -modernize-use-trailing-return-type,
+  -modernize-use-designated-initializers,
   performance-*,
   -performance-enum-size,
   readability-*,

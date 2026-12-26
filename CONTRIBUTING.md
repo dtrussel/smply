@@ -44,6 +44,28 @@ in `.claude/skills/`, path-scoped rules and a formatting hook. Nothing needs
 installing per developer. [`docs/agents/skills.md`](docs/agents/skills.md) says
 what is there and how it is updated.
 
+## Cutting a release
+
+1. On a branch: move `[Unreleased]` in `CHANGELOG.md` under a dated
+   `## [X.Y.Z] - YYYY-MM-DD` heading, add the `[X.Y.Z]:` compare link and
+   point `[Unreleased]:` at the new tag, set `project(VERSION X.Y.Z)` in
+   `CMakeLists.txt`, and move `SECURITY.md`'s supported row if the minor
+   changed. `tools/check_docs.py` R7 fails until all three agree.
+2. Merge it to `main`.
+3. Tag the merge commit and push the tag:
+   `git tag -a vX.Y.Z -m "smply X.Y.Z" && git push origin vX.Y.Z`.
+
+[`release.yml`](.github/workflows/release.yml) then checks the tag
+(`tools/release_notes.py`: the version, the CHANGELOG section, and that the
+commit is on `main`), builds and tests it, and publishes the GitHub release
+with that CHANGELOG section as its notes and the SBOM attached. A refused tag
+publishes nothing; delete it, fix the cause on `main` and tag again.
+
+Releases tagged before `release.yml` existed (v0.1.0 to v0.3.0) get their page
+from **Actions → release → Run workflow** with the tag as input. That run uses
+`main`'s workflow and `main`'s CHANGELOG, and does not rebuild the old commit.
+Re-running either path replaces the release's notes and assets.
+
 ## Pull requests
 
 The template asks what changed and why, which docs changed, and which checks

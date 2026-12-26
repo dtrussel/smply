@@ -456,8 +456,7 @@ TEST_CASE("starting an upload erases the target, and writes land where they are 
     // The erase took the old image: erased flash is 0xFF and lists nothing.
     const ConstBytes erased = model.slot_content(1);
     REQUIRE(erased.size() == incoming.size());
-    CHECK(std::all_of(erased.begin(), erased.end(),
-                      [](std::byte b) { return b == std::byte{0xFF}; }));
+    CHECK(std::ranges::all_of(erased, [](std::byte b) { return b == std::byte{0xFF}; }));
     CHECK_FALSE(entry_for(model.listing(), 0, 1).has_value());
 
     const ConstBytes all{incoming};
@@ -476,7 +475,7 @@ TEST_CASE("a write past the erased area is refused and writes nothing", "[boot-m
     CHECK_FALSE(model.write(1, 6, ConstBytes{data}));
     CHECK_FALSE(model.write(1, SIZE_MAX, ConstBytes{data}));
     const ConstBytes slot = model.slot_content(1);
-    CHECK(std::all_of(slot.begin(), slot.end(), [](std::byte b) { return b == std::byte{0xFF}; }));
+    CHECK(std::ranges::all_of(slot, [](std::byte b) { return b == std::byte{0xFF}; }));
     CHECK(model.write(1, 4, ConstBytes{data}));
 }
 

@@ -24,7 +24,7 @@ std::function<void()> DispatcherWait::waker() const
         // return: doing work here, or taking a lock the client context holds,
         // is how an adapter deadlocks.
         {
-            const std::lock_guard<std::mutex> lock{signal->mutex};
+            const std::scoped_lock lock{signal->mutex};
             signal->woken = true;
         }
         signal->wake.notify_one();

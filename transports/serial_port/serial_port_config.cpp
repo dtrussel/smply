@@ -24,7 +24,7 @@ constexpr std::array<std::uint32_t, 12> kSupportedBauds{
 
 bool is_supported_baud(std::uint32_t baud) noexcept
 {
-    return std::find(kSupportedBauds.begin(), kSupportedBauds.end(), baud) != kSupportedBauds.end();
+    return std::ranges::find(kSupportedBauds, baud) != kSupportedBauds.end();
 }
 
 Result<void> validate(const SerialPortConfig& config)

@@ -250,6 +250,6 @@ TEST_CASE("the digest is a 32-byte Hash", "[sha256][source]")
     MemoryImageSource source{ConstBytes{image}};
     const auto digest = smply::sha256(source);
     REQUIRE(digest.has_value());
-    static_assert(std::tuple_size<Hash>::value == 32);
+    static_assert(std::tuple_size_v<Hash> == 32);
     REQUIRE(digest->size() == 32);
 }

@@ -442,6 +442,7 @@ TEST_CASE("exactly kMaxStatisticsFields fields are accepted, one more is not",
     const std::size_t count =
         GENERATE(smply::limits::kMaxStatisticsFields, smply::limits::kMaxStatisticsFields + 1);
     std::vector<StatisticsField> fields;
+    fields.reserve(count);
     for (std::size_t i = 0; i < count; ++i) {
         fields.push_back(StatisticsField{.name = "f" + std::to_string(i), .value = i});
     }

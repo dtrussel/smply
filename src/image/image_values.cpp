@@ -28,7 +28,7 @@ Result<ImageHash> ImageHash::from(ConstBytes bytes) noexcept
         return fail(ErrorCode::CborDecode, "image: hash too long");
     }
     ImageHash hash;
-    std::copy(bytes.begin(), bytes.end(), hash.data_.begin());
+    std::ranges::copy(bytes, hash.data_.begin());
     hash.size_ = bytes.size();
     return hash;
 }
@@ -36,7 +36,7 @@ Result<ImageHash> ImageHash::from(ConstBytes bytes) noexcept
 ImageHash ImageHash::from(const Hash& hash) noexcept
 {
     ImageHash value;
-    std::copy(hash.begin(), hash.end(), value.data_.begin());
+    std::ranges::copy(hash, value.data_.begin());
     value.size_ = hash.size();
     return value;
 }

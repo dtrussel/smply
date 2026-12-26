@@ -1470,6 +1470,8 @@ TEST_CASE("an image with no slots array decodes as an empty one", "[image][sloti
     REQUIRE_FALSE(outcome.value->images.at(0).max_image_size.has_value());
 }
 
+namespace {
+
 /// Issues get_slot_info and answers it with one image whose slots array holds
 /// exactly the descriptor \p build writes.
 template<class Build>
@@ -1484,6 +1486,8 @@ Outcome<SlotInfo> slot_info_from_descriptor(Fixture& fixture, Build build)
     fixture.respond(cbor.view());
     return outcome;
 }
+
+} // namespace
 
 TEST_CASE("a wrong-typed slot descriptor field is a decode failure", "[image][slotinfo][hostile]")
 {

@@ -80,7 +80,7 @@ namespace {
 /// Client, transport and clock, in the order the library requires.
 struct Fixture
 {
-    explicit Fixture(SmpClientConfig config = {}) : client{transport, clock, config} {}
+    explicit Fixture(const SmpClientConfig& config = {}) : client{transport, clock, config} {}
 
     FakeTransport transport;
     ManualClock clock;

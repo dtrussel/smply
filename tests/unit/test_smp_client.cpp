@@ -115,7 +115,7 @@ struct Fixture
     ManualClock clock;
     SmpClient client;
 
-    explicit Fixture(SmpClientConfig config = {}) : client{transport, clock, config} {}
+    explicit Fixture(const SmpClientConfig& config = {}) : client{transport, clock, config} {}
 
     /// The sequence number the client used for its most recent send.
     [[nodiscard]] std::uint8_t sent_seq() const

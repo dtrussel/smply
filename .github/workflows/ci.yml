@@ -234,10 +234,9 @@ jobs:
 
   gates:
     name: gates (format, tidy, api, deps, docs)
-    # Pinned, not ubuntu-latest: the analysers come from the image's apt, and
-    # ubuntu-latest moved to an image whose clang-tidy 21 adds checks the code
-    # has never been held to (roadmap, "Adopt clang-tidy 21"). Unpin with that.
-    runs-on: ubuntu-24.04
+    # The analysers come from the image's apt, so a new ubuntu-latest can bring
+    # a clang-tidy with new checks (quality-gates.md section 3).
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
@@ -284,8 +283,8 @@ jobs:
 
   gate-self-check:
     name: gates actually fail on violations
-    # Pinned with the gates job above, so it proves the same clang-tidy.
-    runs-on: ubuntu-24.04
+    # The same image as the gates job above, so it proves the same clang-tidy.
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - name: Install tooling

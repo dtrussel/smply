@@ -106,7 +106,7 @@ bool BootModel::write(std::size_t slot, std::size_t offset, ConstBytes data)
     if (offset > target.size() || data.size() > target.size() - offset) {
         return false;
     }
-    std::copy(data.begin(), data.end(), target.begin() + static_cast<std::ptrdiff_t>(offset));
+    std::ranges::copy(data, target.begin() + static_cast<std::ptrdiff_t>(offset));
     return true;
 }
 

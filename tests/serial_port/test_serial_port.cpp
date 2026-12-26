@@ -101,7 +101,7 @@ public:
     ClientContext()
         : inbound{[this] {
               {
-                  const std::lock_guard<std::mutex> lock{mutex_};
+                  const std::scoped_lock lock{mutex_};
                   woken_ = true;
               }
               wake_.notify_one();

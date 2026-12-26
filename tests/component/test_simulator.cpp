@@ -792,7 +792,7 @@ void load_two_images(ServerSimulator& simulator)
     // No return after a FAIL: MSVC knows it throws, and reports the unreachable
     // return as C4702, an error under /WX.
     const std::vector<tcbor::Value> entries = entries_of(device);
-    const auto found = std::find_if(entries.begin(), entries.end(), [&](const tcbor::Value& entry) {
+    const auto found = std::ranges::find_if(entries, [&](const tcbor::Value& entry) {
         return entry.get_uint("image") == image && entry.get_uint("slot") == slot;
     });
     INFO("image " << image << " slot " << slot);
