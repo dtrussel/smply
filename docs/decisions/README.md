@@ -24,7 +24,7 @@ ADR bodies record the context of their day, including development-phase IDs
 | --- | ----- | ------ |
 | [0001](ADR-0001-cpp-standard.md) | C++20 as the language baseline | Accepted |
 | [0002](ADR-0002-result-and-error-type.md) | `Result<T>` + structured `Error` | Accepted; amended by 0026 |
-| [0003](ADR-0003-async-model.md) | Sans-IO callbacks with an application-driven pump | Accepted |
+| [0003](ADR-0003-async-model.md) | Sans-IO callbacks with an application-driven pump | Accepted; amended by 0027 |
 | [0004](ADR-0004-threading-model.md) | Single client context, no internal threads | Accepted |
 | [0005](ADR-0005-transport-abstraction.md) | Abstract `Transport`: whole message out, byte stream in | Accepted, qualified on hardware; amended by 0024 |
 | [0006](ADR-0006-reassembly-location.md) | SMP reassembly lives in the core | Accepted |
@@ -37,7 +37,7 @@ ADR bodies record the context of their day, including development-phase IDs
 | [0013](ADR-0013-living-documentation.md) | Documentation is part of the product | Accepted; rule 4 superseded by 0018 |
 | [0014](ADR-0014-confirmation-is-the-applications-call.md) | Confirmation is the application's call | Accepted |
 | [0015](ADR-0015-hardware-evidence.md) | Hardware evidence and isolated bench tooling | Accepted |
-| [0016](ADR-0016-installed-package-and-versioning.md) | What the installed package contains, and what a version promises | Accepted; target list extended by 0019 |
+| [0016](ADR-0016-installed-package-and-versioning.md) | What the installed package contains, and what a version promises | Accepted; target list extended by 0019 and 0027 |
 | [0017](ADR-0017-serial-framing-placement.md) | MCUmgr serial framing: portable, in `transports/serial/`, with a receiver | Accepted; decision 1 qualified by 0020 |
 | [0018](ADR-0018-maintenance-process.md) | A maintenance process: a backlog, not a phase log | Accepted |
 | [0019](ADR-0019-async-adapters.md) | Coroutine and future adapters, in an installed `smply::asyncutil` | Accepted |
@@ -48,3 +48,4 @@ ADR bodies record the context of their day, including development-phase IDs
 | [0024](ADR-0024-transport-message-overhead.md) | A transport reports what the device's buffer spends beyond the message | Accepted; amends 0005 |
 | [0025](ADR-0025-bootloader-mode-aware-update.md) | The updater follows the MCUboot mode the device reports | Accepted |
 | [0026](ADR-0026-os-diagnostic-on-error.md) | An `Error` carries the OS diagnostic behind a transport failure | Accepted; amends 0002 |
+| [0027](ADR-0027-one-pump-and-the-installed-update-run.md) | One pump, and the update run installed as `smply::run` | Accepted; amends 0003 and 0016 |
