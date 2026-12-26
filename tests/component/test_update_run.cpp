@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// The update run (support/dfu_app/update_run.hpp), driven into a simulated
+// The update run (smply/run/update_run.hpp), driven into a simulated
 // device under ManualClock through the SimulatedWait adapter.
 //
 // These cases are about the run itself: the reconnect episode and its delays,
@@ -12,11 +12,10 @@
 #include "harness.hpp"
 #include "simulated_wait.hpp"
 
-#include "dfu_app/reconnect_policy.hpp"
-#include "dfu_app/update_run.hpp"
-
 #include "smply/dfu/firmware_updater.hpp"
 #include "smply/error.hpp"
+#include "smply/run/reconnect_policy.hpp"
+#include "smply/run/update_run.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -32,22 +31,22 @@
 #include <variant>
 #include <vector>
 
+using smply::Approval;
 using smply::ConstBytes;
 using smply::Error;
 using smply::ErrorCode;
+using smply::LinkAttempt;
 using smply::MemoryImageSource;
+using smply::ReconnectAttempt;
+using smply::ReconnectSettings;
+using smply::RunEnd;
 using smply::UpdateEvent;
 using smply::UpdatePlan;
+using smply::UpdateRun;
+using smply::UpdateRunHooks;
+using smply::UpdateRunOutcome;
+using smply::UpdateRunSettings;
 using smply::UpdateState;
-using smply::dfu_app::Approval;
-using smply::dfu_app::LinkAttempt;
-using smply::dfu_app::ReconnectAttempt;
-using smply::dfu_app::ReconnectSettings;
-using smply::dfu_app::RunEnd;
-using smply::dfu_app::UpdateRun;
-using smply::dfu_app::UpdateRunHooks;
-using smply::dfu_app::UpdateRunOutcome;
-using smply::dfu_app::UpdateRunSettings;
 using smply::test::FakeTransport;
 using smply::test::Fixture;
 using smply::test::make_firmware;

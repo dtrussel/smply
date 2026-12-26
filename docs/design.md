@@ -395,6 +395,16 @@ check on re-resolution is what stops the sweep from completing it twice.
 `TimePoint::min()` when a completion is already queued — the signal to an event
 loop that it should poll rather than wait.
 
+**The client is the only pump (ADR-0027).** After its own work, `poll(now)`
+calls each attached `detail::ClientParticipant` — today only
+`FirmwareUpdater`'s implementation — with the same `now`, in attach order,
+over a snapshot of the list: a participant detached during the pass (an
+updater destroyed from inside another's event) is skipped. `next_deadline()`
+takes the minimum over the client and every participant. Attaching changes no
+timing, because it is the order every application already pumped in: the
+client first, then the updater, with one `now`. A participant still attached
+when the client is destroyed is a lifetime bug, asserted in debug builds.
+
 ### Cancellation
 
 `cancel(handle)` removes the request from the table immediately, so a response
@@ -909,12 +919,13 @@ is made inside the machine and the updater's I/O code makes none
   size. `MarkForTest` and `Confirm` name the image-state hash and the image.
   The updater carries out an effect from the step alone.
 * **Time is a value in an event.** Every event carries `now`, the time of
-  the updater's last `poll()`, and the machine arms its own deadlines from
+  the updater's last tick from `SmpClient::poll()`, and the machine arms its own deadlines from
   it: the reconnect grace on `AwaitDisconnect`, and on `AwaitApply` the next
   read of a device that applies an image itself, and that wait's timeout.
   `next_deadline()` returns whichever is armed (at most one is: they belong
-  to different states), the updater's `next_deadline()` passes it on, and
-  `poll()` sends a `Tick` once it has passed. A `Tick` is legal in every
+  to different states), the updater passes it on to the client's
+  `next_deadline()`, and the client's `poll()` ticks the updater, which sends
+  a `Tick` once it has passed. A `Tick` is legal in every
   state and changes nothing when no deadline is due. So the timing rules are
   decisions like the rest, and unit-tested the same way. The machine reads no
   clock: there is none in `src/` (ADR-0004).

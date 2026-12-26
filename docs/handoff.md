@@ -126,7 +126,7 @@ true.
   transport's work, or run application closures from inside `close()`. Posted
   closures instead capture a strong reference to the adapter's state and check
   `LinkState::may_deliver()` before touching the listener. The one exception
-  is `dfu_app::DispatcherWait`, the update run's wait: `wait_until()` drains,
+  is `smply::DispatcherWait`, the update run's wait: `wait_until()` drains,
   but it is not a transport adapter. It drains the application's own
   dispatcher on the application's behalf, on the client context, from inside
   `UpdateRun::run()` -- exactly where the application would have drained it
@@ -374,9 +374,9 @@ true.
 
 **Packaging**
 
-* **The installed package is four targets, and the list is a decision**:
-  `smply::smply`, `smply::util`, `smply::transport_common` and
-  `smply::asyncutil` (ADR-0019).
+* **The installed package is five targets, and the list is a decision**:
+  `smply::smply`, `smply::util`, `smply::transport_common`,
+  `smply::asyncutil` (ADR-0019) and `smply::run` (ADR-0027).
   `smply::dfu_app`, `smply::minicbor` and `smply::winrt_ble` are deliberately
   left out, and [ADR-0016](decisions/ADR-0016-installed-package-and-versioning.md)
   gives the reason for each; `smply::dfu_package` too, for ADR-0021's reason

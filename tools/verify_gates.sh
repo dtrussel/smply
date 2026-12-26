@@ -304,6 +304,16 @@ expect_fail_matching "check_public_headers rejects a core header including a sep
     python3 tools/check_public_headers.py --build-dir "$WORK/build"
 restore include/smply/groups/os.hpp
 
+# 5e. Layering: the core reaching into smply::run (ADR-0027). The run's
+# DispatcherWait reads the steady clock and blocks, so libsmply must never
+# include it -- not even the updater, which the run drives.
+substitute "$WORK/src/dfu/firmware_updater.cpp" \
+    's|#include "detail/client_participant.hpp"|#include "detail/client_participant.hpp"\n#include "smply/run/update_run.hpp"|'
+expect_fail_matching "check_public_headers rejects the core including smply::run" \
+    "src/dfu includes smply/run/update_run.hpp, a header of a separate target" \
+    python3 tools/check_public_headers.py --build-dir "$WORK/build"
+restore src/dfu/firmware_updater.cpp
+
 # 6. Dependency inventory: undeclared dependency
 cat >> "$WORK/cmake/dependencies.cmake" <<'EOF'
 FetchContent_Declare(totally_undeclared_library

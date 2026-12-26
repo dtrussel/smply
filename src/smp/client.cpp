@@ -3,12 +3,14 @@
 #include "smply/smp_client.hpp"
 
 #include "cbor/mgmt_error.hpp"
+#include "detail/client_participant.hpp"
 #include "detail/client_thread.hpp"
 #include "smp/assembler.hpp"
 #include "smply/error.hpp"
 
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -180,6 +182,17 @@ public:
 
         // A callback may have queued more work.
         deliver_deferred();
+
+        // Then the layers above, with the same `now`: the order an application
+        // used when it pumped the updater itself (ADR-0027). A snapshot, because
+        // a participant's work may attach or detach one; a participant detached
+        // meanwhile is skipped.
+        const std::vector<detail::ClientParticipant*> participants = participants_;
+        for (detail::ClientParticipant* participant : participants) {
+            if (std::ranges::find(participants_, participant) != participants_.end()) {
+                participant->on_poll(now);
+            }
+        }
     }
 
     [[nodiscard]] std::optional<TimePoint> next_deadline() const noexcept
@@ -193,7 +206,26 @@ public:
                 earliest = entry.deadline;
             }
         }
+        for (const detail::ClientParticipant* participant : participants_) {
+            const std::optional<TimePoint> theirs = participant->participant_deadline();
+            if (theirs.has_value() && (!earliest.has_value() || *theirs < *earliest)) {
+                earliest = theirs;
+            }
+        }
         return earliest;
+    }
+
+    void attach(detail::ClientParticipant& participant)
+    {
+        SMPLY_ASSERT_CLIENT_THREAD(client_thread_);
+        if (std::ranges::find(participants_, &participant) == participants_.end()) {
+            participants_.push_back(&participant);
+        }
+    }
+
+    void detach(detail::ClientParticipant& participant) noexcept
+    {
+        std::erase(participants_, &participant);
     }
 
     void rebind_transport(Transport& transport)
@@ -210,6 +242,11 @@ public:
 
     void shutdown(TransportListener* self)
     {
+        // A participant holds a reference to this client, so the lifetime rules
+        // say it is gone by now. One still attached is a dangling pointer the
+        // next poll() would call through.
+        assert(participants_.empty() &&
+               "smply: SmpClient destroyed while a FirmwareUpdater still uses it");
         // The destructor has no later poll() to defer to, so callbacks run
         // inline here. Deferred work first, so nothing is silently dropped.
         deliver_deferred();
@@ -500,6 +537,8 @@ private:
     std::vector<Pending> pending_;
     std::vector<std::byte> send_buffer_;
     std::vector<std::function<void()>> deferred_;
+    /// What poll() drives after its own work, in attach order (ADR-0027).
+    std::vector<detail::ClientParticipant*> participants_;
 
     /// Membership test for the retired set, and the ring that bounds it.
     std::array<bool, 256> retired_flags_{};
@@ -553,6 +592,16 @@ void SmpClient::poll(TimePoint now)
 std::optional<TimePoint> SmpClient::next_deadline() const noexcept
 {
     return impl_->next_deadline();
+}
+
+void detail::ClientAccess::attach(SmpClient& client, ClientParticipant& participant)
+{
+    client.impl_->attach(participant);
+}
+
+void detail::ClientAccess::detach(SmpClient& client, ClientParticipant& participant) noexcept
+{
+    client.impl_->detach(participant);
 }
 
 void SmpClient::rebind_transport(Transport& transport)

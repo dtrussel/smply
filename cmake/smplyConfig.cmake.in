@@ -2,7 +2,8 @@
 
 # SPDX-License-Identifier: Apache-2.0
 #
-# The installed package. Provides smply::smply, smply::util and
+# The installed package. Provides smply::smply, smply::util,
+# smply::asyncutil, smply::run (the update run, ADR-0027) and
 # smply::transport_common.
 #
 # Deliberately not installed, with the reasoning per target in ADR-0016:
@@ -21,7 +22,8 @@ include(CMakeFindDependencyMacro)
 # system keeps it. Both are found here.
 find_dependency(qcbor)
 
-# smply::util (Dispatcher) uses std::mutex.
+# smply::util (Dispatcher) uses std::mutex, and smply::run's DispatcherWait a
+# condition variable.
 find_dependency(Threads)
 
 include("${CMAKE_CURRENT_LIST_DIR}/smplyTargets.cmake")

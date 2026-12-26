@@ -445,12 +445,15 @@ public:
     // the callback inline. Drained by the destructor, so nothing is dropped.
     void defer(std::function<void()> work);
 
-    // Drives deadlines and delivers deferred completions. Callbacks run inside
-    // it. Call from the pump.
+    // Drives deadlines and delivers deferred completions, then ticks every
+    // FirmwareUpdater built over this client, with the same `now` and in the
+    // order they were built (ADR-0027). Callbacks run inside it. Call from the
+    // pump: it is the only poll an application calls.
     void poll(TimePoint now);
 
-    // nullopt: nothing outstanding. TimePoint::min(): work is ready now, so
-    // poll rather than wait.
+    // The earliest of the client's own deadlines and those of every updater
+    // built over it. nullopt: nothing outstanding. TimePoint::min(): work is
+    // ready now, so poll rather than wait.
     std::optional<TimePoint> next_deadline() const noexcept;
 
     // After the application re-establishes the link. Fails anything still
@@ -1158,8 +1161,11 @@ public:
     Result<void> confirm();
 
     void         cancel() noexcept;
-    void         poll(TimePoint now);          // drives DFU-level timers
-    std::optional<TimePoint> next_deadline() const noexcept;
+    // No poll() and no next_deadline(): constructing the updater attaches it
+    // to its client, whose poll() drives the reconnect grace, the apply poll
+    // and the apply timeout, and whose next_deadline() includes them
+    // (ADR-0027). The client must outlive the updater; a debug build asserts
+    // it in ~SmpClient.
 
     // Called by the application after it has re-established the link and called
     // SmpClient::rebind_transport(). Legal only in AwaitingReconnect.
@@ -1305,6 +1311,107 @@ while (!task.done()) {                     // the same pump as always
     client.poll(std::chrono::steady_clock::now());
 }
 ```
+
+## `smply/run/` — the update run (target `smply::run`)
+
+**Installed, and not used by the core**
+([ADR-0027](decisions/ADR-0027-one-pump-and-the-installed-update-run.md)). It
+drives one update from `start()` to its end:
+- it notes events and acts on them only after the poll that raised them;
+- it runs a reconnect episode per `ReconnectRequired`, and calls
+  `rebind_transport()` before `resume_after_reconnect()`;
+- it asks the application to approve the new image;
+- it waits on the right deadline.
+
+It is a separate target because `DispatcherWait` reads the steady clock and
+waits on a condition variable; `UpdateRun` itself reads time only through
+`UpdateWait`. It links `smply::smply` and `smply::util`. It runs on the client
+context, the thread that calls `run()`. The worked example is under
+[Representative usage](#portable-one-update-through-the-update-run).
+
+```cpp
+namespace smply {
+
+// --- reconnect_policy.hpp: the backoff arithmetic, no policy ---
+struct ReconnectSettings {
+    Duration first_delay{};      // the wait before the first retry; doubles
+    Duration max_delay{};        // the ceiling of the doubling
+    unsigned max_attempts = 0;   // 0, the default: do not reconnect at all
+};
+class ReconnectPolicy {          // integer doubling, clamped; no floating point
+public:
+    ReconnectPolicy() = default;
+    explicit ReconnectPolicy(ReconnectSettings) noexcept;
+    const ReconnectSettings& settings() const noexcept;
+    void     begin() noexcept;        // a new episode
+    unsigned attempts() const noexcept;
+    bool     exhausted() const noexcept;
+    Duration next_delay() noexcept;   // counts an attempt
+    void     succeeded() noexcept;    // back to the start
+};
+
+// --- update_run.hpp ---
+class UpdateWait {               // the run's only source of time
+public:
+    virtual TimePoint now() = 0;
+    // Until the deadline (none: a short idle wait), or until woken early.
+    virtual void wait_until(std::optional<TimePoint> deadline) = 0;
+    virtual void sleep_for(Duration delay) = 0;     // the reconnect delay
+};
+
+struct ReconnectAttempt { unsigned number; unsigned max_attempts; Duration waited; };
+class LinkAttempt {              // what open_link answers
+public:
+    static LinkAttempt opened(Transport& link);     // rebind and resume
+    static LinkAttempt retry();                     // not yet: the policy decides
+    static LinkAttempt retry(Error why);            // ... and the reason, kept
+    static LinkAttempt give_up(Error why);          // stop now
+};
+enum class Approval { Confirm, Stop };              // Stop: left to revert
+
+struct UpdateRunHooks {
+    std::function<LinkAttempt(const ReconnectAttempt&)> open_link;
+    std::function<Approval()>                           approve;
+    std::function<void(const UpdateEvent&)>             observe;  // optional
+};
+struct UpdateRunSettings {
+    ReconnectSettings       reconnect{};       // no reconnect unless chosen
+    std::optional<Duration> overall_timeout;   // from each run() call
+    Error unreachable{ErrorCode::Disconnected, "could not reconnect"};
+};
+enum class RunEnd { Finished, Refused, StoppedBeforeConfirm, TimedOut };
+struct UpdateRunOutcome {
+    RunEnd end = RunEnd::Finished;
+    Result<UpdateReport> result;       // Finished: the updater's; else why
+    bool gave_up_reconnecting = false;
+};
+
+class UpdateRun {                 // not copyable or movable
+public:
+    UpdateRun(SmpClient&, FirmwareUpdater&, UpdateWait&,
+              UpdateRunSettings, UpdateRunHooks);
+    UpdateRunOutcome run(ImageSource&, const UpdatePlan&);              // starts
+    UpdateRunOutcome run(std::span<const ImageTarget>, const UpdatePlan&);
+    UpdateRunOutcome run();       // carries on after StoppedBeforeConfirm or TimedOut
+};
+
+// --- dispatcher_wait.hpp: the real wait ---
+class DispatcherWait final : public UpdateWait {
+public:
+    std::function<void()> waker() const;        // build the Dispatcher with it
+    void deliver_from(Dispatcher&) noexcept;    // drained after every wake
+};
+
+} // namespace smply
+```
+
+**The library ships no reconnect numbers.** `ReconnectSettings{}` means no
+reconnect, so an application that chose nothing gives up at the first
+`ReconnectRequired`, and `gave_up_reconnecting` says so. `max_attempts`
+multiplied by `max_delay` is the ceiling on waiting for a device that is never
+coming back: choose it. The repository's tools use 500 ms doubling to 8 s, six
+attempts, from `support/dfu_app/bench_reconnect.hpp`, which records what one
+bench measured and why those numbers pace nothing on WinRT.
 
 ## `transports/` — the adapter surface (target `smply::transport_common`)
 
@@ -1643,8 +1750,8 @@ What a caller has to know:
 ## Representative usage
 
 **All of this is runnable.** The loop sketched below is written once, as code,
-in `smply::dfu_app::UpdateRun` (`support/dfu_app/update_run.hpp`): support code
-beside `ReconnectPolicy`, not installed (ADR-0016). `examples/cli_dfu/main.cpp`,
+in `smply::UpdateRun` (`smply/run/update_run.hpp`, target `smply::run`,
+installed). `examples/cli_dfu/main.cpp`,
 `examples/serial_dfu/main.cpp` and `examples/winrt_ble_dfu/main.cpp` drive their
 updates through it, against a stub device on another thread, a serial port and a
 radio; `cli_dfu` runs on every push as the `cli_dfu_demo` test. What they send
@@ -1665,7 +1772,7 @@ only a bug can cause, the run cancels the update and reports
 `ErrorCode::Internal` naming the call, rather than leave it waiting.
 
 ```cpp
-smply::dfu_app::DispatcherWait wait;          // the real wait: steady clock,
+smply::DispatcherWait wait;          // the real wait: steady clock,
 smply::Dispatcher inbound{wait.waker()};      // woken by the dispatcher,
 wait.deliver_from(inbound);                   // which it drains after each wake
 
@@ -1675,25 +1782,32 @@ smply::ImageManagement img{client};
 smply::OsManagement    os{client};
 smply::FirmwareUpdater updater{client, img, os};
 
-smply::dfu_app::UpdateRun run{client, updater, wait,
-    smply::dfu_app::UpdateRunSettings{.overall_timeout = std::chrono::minutes{10}},
-    smply::dfu_app::UpdateRunHooks{
+smply::UpdateRun run{client, updater, wait,
+    smply::UpdateRunSettings{
+        // No defaults: ReconnectSettings{} means "do not reconnect". The
+        // ceiling on waiting for a device that never returns is
+        // max_attempts x max_delay, here about 40 s (ADR-0027).
+        .reconnect = {.first_delay = std::chrono::milliseconds{500},
+                      .max_delay = std::chrono::seconds{8},
+                      .max_attempts = 6},
+        .overall_timeout = std::chrono::minutes{10}},
+    smply::UpdateRunHooks{
         // Once per attempt, after the policy's delay, never inside a callback.
-        .open_link = [&](const smply::dfu_app::ReconnectAttempt&) {
+        .open_link = [&](const smply::ReconnectAttempt&) {
             auto* link = app.reconnect();     // owned by the application
-            return link ? smply::dfu_app::LinkAttempt::opened(*link)
-                        : smply::dfu_app::LinkAttempt::retry();
+            return link ? smply::LinkAttempt::opened(*link)
+                        : smply::LinkAttempt::retry();
         },
         // The device runs the new image, unconfirmed: the only chance to
         // decide it works. Stop leaves it to revert on the next reset.
-        .approve = [&] { return app.self_test_passes() ? smply::dfu_app::Approval::Confirm
-                                                       : smply::dfu_app::Approval::Stop; },
+        .approve = [&] { return app.self_test_passes() ? smply::Approval::Confirm
+                                                       : smply::Approval::Stop; },
         .observe = [&](const smply::UpdateEvent& ev) { ui.show(ev); },
     }};
 
 // Starts the update and blocks until it ends. Or run(targets, plan) for an
 // image list.
-const smply::dfu_app::UpdateRunOutcome outcome = run.run(source, plan);
+const smply::UpdateRunOutcome outcome = run.run(source, plan);
 // outcome.end: Finished (outcome.result is the updater's own), Refused (start()
 // refused it, and nothing was sent), StoppedBeforeConfirm, or TimedOut;
 // outcome.gave_up_reconnecting says whether the updater was told. After a stop
@@ -1743,9 +1857,7 @@ if (const auto begun = updater.start(source, plan,
 
 while (!pending.done) {                        // the pump: one thread, no magic
     dispatcher.drain();                        // inbound bytes -> client
-    const auto now = std::chrono::steady_clock::now();
-    client.poll(now);
-    updater.poll(now);
+    client.poll(std::chrono::steady_clock::now());   // the updater's timers too
 
     if (std::exchange(pending.reconnect, false)) {
         if (auto* link = app.reconnect()) {    // a real reconnect retries with backoff
@@ -1762,10 +1874,9 @@ while (!pending.done) {                        // the pump: one thread, no magic
         else                        updater.cancel();
     }
 
-    // Sleep until the EARLIER deadline, woken early by Dispatcher's wake
-    // callback. The client's alone would sleep through the updater's
-    // reconnect grace timer.
-    app.wait_until(earliest(client.next_deadline(), updater.next_deadline()));
+    // Sleep until the next deadline, woken early by Dispatcher's wake
+    // callback. The client's includes the updater's reconnect grace timer.
+    app.wait_until(client.next_deadline());
 }
 ```
 

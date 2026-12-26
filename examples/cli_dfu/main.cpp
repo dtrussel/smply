@@ -14,8 +14,8 @@
 ///   one. The library never learns there was another thread.
 /// * **an application-driven pump**: nothing happens unless `poll()` is called,
 ///   so there is no hidden thread, no hidden queue and no callback from
-///   somewhere surprising (ADR-0003). The pump is `smply::dfu_app::UpdateRun`
-///   (`support/dfu_app/update_run.hpp`), run on this thread; what is left here
+///   somewhere surprising (ADR-0003). The pump is `smply::UpdateRun`
+///   (`smply/run/update_run.hpp`), run on this thread; what is left here
 ///   is what differs between applications: its three hooks.
 /// * **the application owning the connection**. A reset drops the link by
 ///   design; re-establishing it is not the library's business, so the updater
@@ -34,11 +34,8 @@
 #include "stub_device/stub_device.hpp"
 
 #include "dfu_app/bootloader_mode.hpp"
-#include "dfu_app/dispatcher_wait.hpp"
-#include "dfu_app/reconnect_policy.hpp"
 #include "dfu_app/update_command.hpp"
 #include "dfu_app/update_inputs.hpp"
-#include "dfu_app/update_run.hpp"
 
 #include "smply/clock.hpp"
 #include "smply/dfu/firmware_updater.hpp"
@@ -47,6 +44,9 @@
 #include "smply/groups/os.hpp"
 #include "smply/image_source.hpp"
 #include "smply/result.hpp"
+#include "smply/run/dispatcher_wait.hpp"
+#include "smply/run/reconnect_policy.hpp"
+#include "smply/run/update_run.hpp"
 #include "smply/smp_client.hpp"
 #include "smply/util/dispatcher.hpp"
 
@@ -255,9 +255,9 @@ int main(int argc, char** argv)
 
     const UpdateRunSettings settings{
         // Deliberately brisk: these delays are waited for real, and this
-        // example runs as a ctest with a timeout. A shipped tool would use the
-        // defaults (500 ms doubling to 8 s), which is what
-        // examples/winrt_ble_dfu/ does.
+        // example runs as a ctest with a timeout. A shipped tool chooses its
+        // own; examples/winrt_ble_dfu/ uses the bench's (500 ms doubling to
+        // 8 s, support/dfu_app/bench_reconnect.hpp).
         .reconnect =
             ReconnectSettings{
                 .first_delay = std::chrono::milliseconds{20},

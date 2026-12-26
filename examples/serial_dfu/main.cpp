@@ -8,7 +8,7 @@
 /// behind a pseudo-terminal and updates that, which is how CI runs it.
 ///
 /// What is new relative to `examples/cli_dfu/main.cpp`, which is still the file
-/// to read first (the loop itself is `smply::dfu_app::UpdateRun`), is how a
+/// to read first (the loop itself is `smply::UpdateRun`), is how a
 /// serial link survives a device reset (roadmap O7, design.md section 13):
 ///
 /// * `UpdatePlan::disconnect_grace` is **two seconds**, not ten. A USB CDC port
@@ -35,11 +35,9 @@
 #include "serial_port/serial_port_config.hpp"
 #include "serial_port/serial_port_transport.hpp"
 
-#include "dfu_app/dispatcher_wait.hpp"
-#include "dfu_app/reconnect_policy.hpp"
+#include "dfu_app/bench_reconnect.hpp"
 #include "dfu_app/update_command.hpp"
 #include "dfu_app/update_inputs.hpp"
-#include "dfu_app/update_run.hpp"
 
 #include "smply/clock.hpp"
 #include "smply/dfu/firmware_updater.hpp"
@@ -48,6 +46,9 @@
 #include "smply/groups/os.hpp"
 #include "smply/image_source.hpp"
 #include "smply/result.hpp"
+#include "smply/run/dispatcher_wait.hpp"
+#include "smply/run/reconnect_policy.hpp"
+#include "smply/run/update_run.hpp"
 #include "smply/smp_client.hpp"
 #include "smply/util/dispatcher.hpp"
 
@@ -348,14 +349,15 @@ int main(int argc, char** argv)
     FirmwareUpdater updater{client, images, os};
 
     const UpdateRunSettings settings{
-        // A real device gets the library's defaults (500 ms doubling to 8 s);
-        // the stub reboots in 150 ms and runs under a ctest timeout.
+        // A real device gets the bench's numbers (500 ms doubling to 8 s,
+        // support/dfu_app/bench_reconnect.hpp); the stub reboots in 150 ms and
+        // runs under a ctest timeout.
         .reconnect = options.port.empty() ? ReconnectSettings{
                                                 .first_delay = std::chrono::milliseconds{50},
                                                 .max_delay = std::chrono::milliseconds{400},
                                                 .max_attempts = 10,
                                             }
-                                          : ReconnectSettings{},
+                                          : dfu_app::bench_reconnect_settings(),
         .overall_timeout = std::chrono::minutes{10},
         .unreachable = Error{ErrorCode::Disconnected, "serial_dfu: could not reopen the port"},
     };

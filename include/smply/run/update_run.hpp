@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-#ifndef SMPLY_DFU_APP_UPDATE_RUN_HPP
-#define SMPLY_DFU_APP_UPDATE_RUN_HPP
+#ifndef SMPLY_RUN_UPDATE_RUN_HPP
+#define SMPLY_RUN_UPDATE_RUN_HPP
 
 /// \file
 /// Starts an update and drives it to its end: the loop every application used
@@ -11,10 +11,9 @@
 /// new image is good -- and leaves the pump to it as well, because the core
 /// owns no clock and starts no thread (ADR-0004). So every caller wrote the
 /// same loop: a set of pending flags, an event visitor that only set them, a
-/// turn of deliver, client poll and updater poll, a reconnect episode around
-/// `ReconnectPolicy`, a confirm step, and a wait on the earlier of two
-/// deadlines. The ordering rules that make that loop correct live here now,
-/// once:
+/// turn of deliver and poll, a reconnect episode around `ReconnectPolicy`, a
+/// confirm step, and a wait on the right deadline. The ordering rules that make that loop correct
+/// live here now, once:
 ///
 /// * a hook is **never** called from inside `poll()` or any other library
 ///   callback: events are noted, and acted on after the poll returns, so a
@@ -24,9 +23,10 @@
 ///   **before** `FirmwareUpdater::resume_after_reconnect()`;
 /// * on exhaustion, or when the application gives up, the updater is told
 ///   (`reconnect_failed()`), or it would wait for ever;
-/// * the wait is on the earliest of the client's deadline, the updater's, and
-///   the overall one, and it wakes even when there is none, so the overall
-///   deadline stays reachable while the library waits on the application.
+/// * the wait is on the earlier of the client's deadline -- which includes the
+///   updater's (ADR-0027) -- and the overall one, and it wakes even when there
+///   is none, so the overall deadline stays reachable while the library waits
+///   on the application.
 ///
 /// * the run starts the update itself, with its own event handler, so no
 ///   caller can start one with another handler and leave the run deaf;
@@ -39,9 +39,9 @@
 /// the groups and the updater, the image list and the plan, and three hooks --
 /// open a link, approve the image, observe events.
 ///
-/// Support code, not the library (ADR-0016): it is application policy, it
-/// runs on the application's client context -- the thread that calls `run()`
-/// -- and it is not installed.
+/// Part of `smply::run`, a separate installed target that `libsmply` never
+/// links (ADR-0027). It runs on the application's client context -- the thread
+/// that calls `run()` -- and reads time only through `UpdateWait`.
 ///
 /// \code
 /// DispatcherWait wait;
@@ -56,12 +56,11 @@
 /// const UpdateRunOutcome outcome = run.run(source, plan);
 /// \endcode
 
-#include "dfu_app/reconnect_policy.hpp"
-
 #include "smply/clock.hpp"
 #include "smply/dfu/firmware_updater.hpp"
 #include "smply/error.hpp"
 #include "smply/result.hpp"
+#include "smply/run/reconnect_policy.hpp"
 #include "smply/smp_client.hpp"
 #include "smply/transport.hpp"
 
@@ -74,7 +73,7 @@
 #include <span>
 #include <utility>
 
-namespace smply::dfu_app {
+namespace smply {
 
 /// The seam the run waits through. Two adapters: `DispatcherWait`, the real
 /// one, and the component suite's `SimulatedWait`, under `ManualClock`.
@@ -199,7 +198,9 @@ struct UpdateRunHooks
 /// How patiently, and for how long.
 struct UpdateRunSettings
 {
-    /// The reconnect patience: the application's decision (ADR-0005).
+    /// The reconnect patience: the application's decision. The default is no
+    /// reconnect at all, so a run that is not told otherwise gives up at the
+    /// first `ReconnectRequired` (ADR-0027).
     ReconnectSettings reconnect{};
 
     /// An end to the whole run, measured from each `run()` call. Without one,
@@ -230,6 +231,8 @@ enum class RunEnd
     TimedOut,
 };
 
+/// What `UpdateRun::run()` returns: how the run ended, and the updater's result
+/// when it finished.
 struct UpdateRunOutcome
 {
     RunEnd end = RunEnd::Finished;
@@ -326,6 +329,6 @@ private:
     std::optional<Error> internal_;
 };
 
-} // namespace smply::dfu_app
+} // namespace smply
 
-#endif // SMPLY_DFU_APP_UPDATE_RUN_HPP
+#endif // SMPLY_RUN_UPDATE_RUN_HPP

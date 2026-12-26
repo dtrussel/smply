@@ -1,8 +1,10 @@
 # ADR-0016 — What the installed package contains, and what a version promises
 
 **Status:** Accepted (2026-09-18). The installed target list gained
-`smply::asyncutil` in [ADR-0019](ADR-0019-async-adapters.md); the rule for
-what may be installed is unchanged.
+`smply::asyncutil` in [ADR-0019](ADR-0019-async-adapters.md), and `smply::run`
+in [ADR-0027](ADR-0027-one-pump-and-the-installed-update-run.md), which takes
+`UpdateRun` and `ReconnectPolicy` out of `smply::dfu_app` without their bench
+defaults; the rule for what may be installed is unchanged.
 
 ## Context
 

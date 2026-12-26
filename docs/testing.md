@@ -21,7 +21,7 @@ Framework: **Catch2 v3** ([ADR-0012](decisions/ADR-0012-test-and-fuzz-tooling.md
 
 The three `cli_dfu` entries are what keep the **application's** half of the
 protocol honest. The demo is the happy path; `--flaky-reconnect 3` refuses three
-reconnection attempts so the backoff in `smply::dfu_app::ReconnectPolicy` runs
+reconnection attempts so the backoff in `smply::ReconnectPolicy` runs
 for real; and `cli_dfu_reconnect_gives_up` exhausts the policy, which is the
 only exercise anywhere of `FirmwareUpdater::reconnect_failed()` outside the
 component suite. That last one passes only on the exact failure message
@@ -268,8 +268,8 @@ with no SMP encoded.
 
 ### `SimulatedWait` (`tests/component/simulated_wait.hpp`)
 
-The test adapter of the update run's wait seam (`dfu_app::UpdateWait`, in
-`support/dfu_app/update_run.hpp`). The real adapter, `DispatcherWait`, blocks
+The test adapter of the update run's wait seam (`smply::UpdateWait`, in
+`smply/run/update_run.hpp`). The real adapter, `DispatcherWait`, blocks
 on a condition variable and reads the steady clock; this one makes each wait
 one **device turn** of the component fixture: the `ManualClock` moves one step,
 the device's between-turn behaviour runs, and the simulator answers. A
@@ -899,7 +899,7 @@ each optional command present and absent.
 simulator, with a small `Application` helper playing the part the updater
 refuses to play: reconnecting after the reset, and deciding whether the new
 image is good. `Application` is the update run the examples use
-(`dfu_app::UpdateRun`) over `SimulatedWait`, with the two jobs as its
+(`smply::UpdateRun`) over `SimulatedWait`, with the two jobs as its
 open-a-link and approve hooks, so CI tests the loop that ships. Shipped:
 
 * a clean update in **both** SMP versions, asserting the command sequence and
@@ -945,7 +945,7 @@ open-a-link and approve hooks, so CI tests the loop that ships. Shipped:
   the updater while the client is still alive.
 
 **`test_update_run.cpp`** tests the update run itself
-(`support/dfu_app/update_run.hpp`) through its interface, against the
+(`smply/run/update_run.hpp`) through its interface, against the
 simulator under `SimulatedWait`:
 * a clean update through the three hooks, each attempt told its number, bound
   and delay;
@@ -1073,10 +1073,10 @@ only; `tests/hil/README.md` has the counters, and what they measure for O7 and
 A26.
 
 **Shape.** `test_hil_cases.cpp` is a Catch2 suite over the public API **plus
-two headers no application consumer gets**: `support/dfu_app/reconnect_policy.hpp`
+two headers no application consumer gets**: `support/dfu_app/bench_reconnect.hpp`
 and `transports/winrt_ble/winrt_ble_transport.hpp` (`tests/hil/support/rig.hpp`).
 That is not a leak in the seam — the rig has to *be* an application, and an
-application owns its reconnect policy and constructs its own adapter. It is
+application chooses its reconnect numbers and constructs its own adapter. It is
 worth stating exactly because one of those, the adapter's `send_counters()`, is
 a per-adapter diagnostic rather than part of the `Transport` contract. The suite
 is

@@ -231,7 +231,17 @@ Decision: [ADR-0004](decisions/ADR-0004-threading-model.md).
   rule, not a convention, so a change that made the core depend on it fails to
   build. Adapters and examples opt in. The same holds for `smply::asyncutil`
   (section 4). Because it is header-only, a build rule could not catch a core
-  file including it, so `check_public_headers.py` rejects that instead.
+  file including it, so `check_public_headers.py` rejects that instead. And for
+  `smply::run` (ADR-0027): `UpdateRun` itself reads time only through its
+  `UpdateWait` seam, but `DispatcherWait`, the real wait beside it, reads the
+  steady clock and blocks on a condition variable, so the whole run is a
+  separate target that `libsmply` never links.
+* **One pump.** The application calls `SmpClient::poll(now)` and nothing else;
+  it runs the client's own deadlines and deferred work, then ticks every
+  `FirmwareUpdater` built over that client with the same `now`, in the order
+  they were built. `SmpClient::next_deadline()` covers them all. The updater
+  attaches to its client through an internal interface
+  (`src/detail/client_participant.hpp`) that nothing public names.
 * No hidden threads anywhere in the core. The one mention of a thread inside
   `libsmply` is `SMPLY_ASSERT_CLIENT_THREAD()`, which captures the constructing
   thread's id in `SmpClient` and asserts that later calls come from it. It is
@@ -257,7 +267,9 @@ Rules:
   objects, references/spans for borrowed ones.
 * `SmpClient` **borrows** its `Transport` (reference/non-owning pointer);
   the application outlives it. Group clients borrow `SmpClient`;
-  `FirmwareUpdater` borrows the group clients.
+  `FirmwareUpdater` borrows the group clients, and attaches to the client's
+  poll until it is destroyed, so the client must outlive it (a debug build
+  asserts that in `~SmpClient`).
 * Buffers passed to `Transport::send()` and to `on_bytes()` are **valid only for
   the duration of the call**. A transport that queues must copy.
 * Destroying a `SmpClient` with pending requests completes each of them with
@@ -403,8 +415,15 @@ smply/
 │   ├── dfu/firmware_updater.hpp    FirmwareUpdater, UpdatePlan, UpdateMode,
 │   │                           UpdateReport, UpdateEvent
 │   ├── util/dispatcher.hpp     thread-marshalling helper for adapters (target smply::util)
-│   └── async/                  task.hpp  future.hpp — coroutine and future adapters
-│                               (header-only target smply::asyncutil, ADR-0019)
+│   ├── async/                  task.hpp  future.hpp — coroutine and future adapters
+│   │                           (header-only target smply::asyncutil, ADR-0019)
+│   └── run/                    update_run.hpp  reconnect_policy.hpp  dispatcher_wait.hpp
+│                               — UpdateRun, the loop that starts an update and
+│                               drives it to its end through three hooks (open a
+│                               link, approve, observe) and the UpdateWait seam;
+│                               ReconnectPolicy, the backoff arithmetic with no
+│                               numbers; DispatcherWait, the real wait (target
+│                               smply::run, ADR-0027)
 ├── src/
 │   ├── core.cpp                system_clock, group_name, to_string
 │   ├── version.cpp
@@ -423,8 +442,12 @@ smply/
 │   │                           sha256.{hpp,cpp}  source_reader.hpp  image_values.cpp
 │   ├── dfu/                    update_state_machine.*  firmware_updater.cpp
 │   ├── util/                   dispatcher.cpp — built as smply::util, NOT into libsmply
+│   ├── run/                    update_run.cpp  dispatcher_wait.cpp — built as smply::run,
+│   │                           NOT into libsmply
 │   └── detail/                 client_thread.hpp — debug-only client-context assertion;
-│                               narrow.hpp — narrow_cast and checked_narrow
+│                               narrow.hpp — narrow_cast and checked_narrow;
+│                               client_participant.hpp — how a FirmwareUpdater
+│                               attaches to its client's poll (ADR-0027)
 ├── transports/
 │   ├── common/                 ble_framing.hpp  link_state.hpp  smp_ble_uuid.hpp
 │   │                           send_queue.hpp — portable, header-only
@@ -459,7 +482,9 @@ smply/
 │   │                           unit-tested
 │   ├── dfu_app/                what a DFU *application* needs and the library
 │   │                           deliberately does not ship: FileImageSource,
-│   │                           ReconnectPolicy, UpdateInputs (a file, a build
+│   │                           bench_reconnect.hpp (the tools' reconnect numbers
+│   │                           and the bench measurements behind them),
+│   │                           UpdateInputs (a file, a build
 │   │                           per slot or a package file into FirmwareUpdater
 │   │                           targets, a package optionally refused for another
 │   │                           board), the tools' MCUboot-mode option,
@@ -468,13 +493,9 @@ smply/
 │   │                           lines every tool prints, a failure's included),
 │   │                           update_command.hpp (the tools' shared flags,
 │   │                           the one set of rules for them, and the update's
-│   │                           console: events, escaped errors, the report),
-│   │                           and update_run.hpp: UpdateRun,
-│   │                           the loop that starts an update and drives it to its
-│   │                           end through three hooks (open a link, approve, observe)
-│   │                           and the UpdateWait seam, whose real adapter is
-│   │                           dispatcher_wait.hpp. smply::dfu_app, used by the
-│   │                           examples, unit-tested, and the run component-tested
+│   │                           console: events, escaped errors, the report).
+│   │                           smply::dfu_app, over smply::run, used by the
+│   │                           examples, unit-tested
 │   └── dfu_package/            the multi-image DFU package reader (ADR-0021): a
 │                               stored-zip lister, a bounded JSON reader, the
 │                               manifest cross-checks and the board check

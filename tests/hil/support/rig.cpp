@@ -109,9 +109,9 @@ Result<void> Rig::connect()
     return {};
 }
 
-Result<void> Rig::reconnect(const dfu_app::ReconnectSettings& settings)
+Result<void> Rig::reconnect(const ReconnectSettings& settings)
 {
-    dfu_app::ReconnectPolicy policy{settings};
+    ReconnectPolicy policy{settings};
     policy.begin();
     while (!policy.exhausted()) {
         std::this_thread::sleep_for(policy.next_delay());
@@ -223,21 +223,14 @@ void Rig::pump_step()
 {
     inbound_.drain();
     const TimePoint now = std::chrono::steady_clock::now();
+    // One pump: the updater, when there is one, runs from the client's poll().
     client_->poll(now);
-    if (updater_.has_value()) {
-        updater_->poll(now);
-    }
 }
 
 void Rig::pump_wait(std::optional<TimePoint> until)
 {
+    // It includes the updater's deadlines (ADR-0027).
     std::optional<TimePoint> deadline = client_->next_deadline();
-    if (updater_.has_value()) {
-        if (const auto theirs = updater_->next_deadline();
-            theirs.has_value() && (!deadline.has_value() || *theirs < *deadline)) {
-            deadline = theirs;
-        }
-    }
     if (until.has_value() && (!deadline.has_value() || *until < *deadline)) {
         deadline = until;
     }

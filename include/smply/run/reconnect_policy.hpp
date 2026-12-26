@@ -1,24 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-#ifndef SMPLY_DFU_APP_RECONNECT_POLICY_HPP
-#define SMPLY_DFU_APP_RECONNECT_POLICY_HPP
+#ifndef SMPLY_RUN_RECONNECT_POLICY_HPP
+#define SMPLY_RUN_RECONNECT_POLICY_HPP
 
 /// \file
 /// How long to wait before trying the link again, and when to stop trying.
 ///
-/// **This is the application's decision, not the library's** (ADR-0005). smply
+/// **The numbers are the application's decision, not the library's.** smply
 /// tells the application the link is needed again -- `ReconnectRequired` -- and
-/// waits; deciding how patiently to chase a device that has just rebooted is
-/// policy, and policy that depends on the medium, the device and the product.
-/// So it is not in `include/smply/`, and it never will be.
-///
-/// It is here, in `support/`, rather than inside one example because **both**
-/// examples need it and because it is the one part of a real reconnect that is
-/// pure arithmetic. That matters more than it sounds: `examples/winrt_ble_dfu/`
-/// cannot be run by CI at all, and before this existed nothing in the
-/// repository exercised retry-with-backoff-then-give-up --
-/// `FirmwareUpdater::reconnect_failed()` was public API reached only by the
-/// component tests, because `cli_dfu` reconnects instantly to an in-process
-/// stub. Now `cli_dfu --flaky-reconnect` drives this on every push.
+/// waits; how patiently to chase a device that has just rebooted depends on the
+/// medium, the device and the product. So this file ships the *mechanism* --
+/// the backoff arithmetic, which `UpdateRun` runs one episode of per
+/// `ReconnectRequired` -- and **no policy**: `ReconnectSettings{}` means "do not
+/// try to reconnect" (ADR-0027). An application that wants retries says how
+/// many, and how far apart.
 ///
 /// The schedule is integer doubling, clamped:
 ///
@@ -29,37 +23,12 @@
 /// `transports/common/ble_framing.hpp` -- so every delay a test asserts is
 /// exact rather than nearly right.
 ///
-/// ### What the defaults are for, measured on hardware
-///
-/// **This is a give-up bound, not a pacing schedule.** The defaults below were
-/// chosen without a radio, and the bench measured what they do on Windows:
-/// nothing. `WinRtBleTransport::connect()` blocks inside the projection until
-/// the device answers, so attempt 1 succeeded in every run and the doubling
-/// never ran; and the bounded discovery retry now absorbs the platform's stale
-/// GATT cache *inside* one attempt as well (design.md section 10).
-///
-/// The measurements, on a NUCLEO-WB55RG over a shared Intel radio
-/// (`tests/hil/tools/measure_reset.py`, 20 plain resets, 16 complete rows):
-///
-///     the device advertises again      median 1.23 s   worst 1.79 s
-///     the central reports the link gone  median 9.83 s
-///     a GATT connection succeeds again   median 10.3 s
-///
-/// The middle row is the point. A reset is silent on the link, so the central
-/// learns of it by supervision timeout (protocol-notes section 9, A20) -- by
-/// which time the device has been advertising for eight seconds. A retry
-/// schedule cannot pace a reconnect whose start it does not control, and no
-/// delay this file could choose would make the device return sooner. A swap
-/// reset measures about 6.3 s to a usable link, still inside one attempt.
-///
-/// So the defaults stay, and their justification changes: `max_attempts`
-/// multiplied by `max_delay` is the **ceiling on how long an application waits
-/// for a device that is never coming back** -- roughly 40 s here -- which is a
-/// real decision an application should make. The delays matter only on a
-/// transport whose connect fails fast, which is every transport except this
-/// one; they are kept honest by `cli_dfu --flaky-reconnect` on every push.
-/// Shortening `first_delay` to "reconnect sooner" on WinRT would change
-/// nothing at all.
+/// `max_attempts` multiplied by `max_delay` is the **ceiling on how long an
+/// application waits for a device that is never coming back**, and that is the
+/// decision worth making deliberately. The delays matter only on a transport
+/// whose connect fails fast. The repository's examples use 500 ms doubling to
+/// 8 s, six attempts, chosen and measured on one bench; that measurement is
+/// kept beside them, in the source tree, not promised here.
 
 #include "smply/clock.hpp"
 
@@ -67,21 +36,22 @@
 #include <cstdint>
 #include <limits>
 
-namespace smply::dfu_app {
+namespace smply {
 
-/// What "keep trying" means for one application.
+/// What "keep trying" means for one application. Every field defaults to zero:
+/// no reconnect at all, until the application chooses otherwise.
 struct ReconnectSettings
 {
     /// The wait before the first retry. Doubles from there.
-    Duration first_delay{std::chrono::milliseconds{500}};
+    Duration first_delay{};
 
     /// The ceiling. Once the doubling reaches it, every later wait is this.
-    Duration max_delay{std::chrono::seconds{8}};
+    Duration max_delay{};
 
-    /// How many attempts before giving up altogether. Zero means "do not even
-    /// try", which is a legitimate choice for a tool that would rather fail
-    /// than hang.
-    unsigned max_attempts = 6;
+    /// How many attempts before giving up altogether. Zero -- the default --
+    /// means "do not even try", which is also a legitimate choice for a tool
+    /// that would rather fail than hang.
+    unsigned max_attempts = 0;
 };
 
 /// Tracks one episode of trying to get the link back.
@@ -186,6 +156,6 @@ private:
     unsigned attempts_ = 0;
 };
 
-} // namespace smply::dfu_app
+} // namespace smply
 
-#endif // SMPLY_DFU_APP_RECONNECT_POLICY_HPP
+#endif // SMPLY_RUN_RECONNECT_POLICY_HPP

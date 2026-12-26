@@ -10,17 +10,18 @@
 // point precisely so that a test can say what it should be rather than
 // approximately what it should be.
 
-#include "dfu_app/reconnect_policy.hpp"
+#include "dfu_app/bench_reconnect.hpp"
 
 #include "smply/clock.hpp"
+#include "smply/run/reconnect_policy.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <chrono>
 
 using smply::Duration;
-using smply::dfu_app::ReconnectPolicy;
-using smply::dfu_app::ReconnectSettings;
+using smply::ReconnectPolicy;
+using smply::ReconnectSettings;
 
 namespace {
 
@@ -170,11 +171,23 @@ TEST_CASE("a zero first delay means retry at once", "[reconnect]")
     CHECK_FALSE(policy.exhausted());
 }
 
-TEST_CASE("a default-constructed policy is usable", "[reconnect]")
+TEST_CASE("a default-constructed policy does not reconnect", "[reconnect]")
 {
-    // The settings' own defaults: 500 ms doubling to 8 s, six attempts.
-    ReconnectPolicy policy;
+    // The installed settings carry no bench's numbers (ADR-0027): zero
+    // attempts, so the first question already says "give up".
+    const ReconnectPolicy policy;
+    CHECK(policy.exhausted());
+    CHECK(policy.settings().max_attempts == 0);
+}
+
+TEST_CASE("the bench's settings are 500 ms doubling to 8 s, six attempts", "[reconnect]")
+{
+    ReconnectPolicy policy{smply::dfu_app::bench_reconnect_settings()};
     CHECK(policy.next_delay() == 500ms);
     CHECK(policy.next_delay() == 1s);
-    CHECK_FALSE(policy.exhausted());
+    CHECK(policy.next_delay() == 2s);
+    CHECK(policy.next_delay() == 4s);
+    CHECK(policy.next_delay() == 8s);
+    CHECK(policy.next_delay() == 8s);
+    CHECK(policy.exhausted());
 }

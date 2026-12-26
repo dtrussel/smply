@@ -178,6 +178,33 @@ target_link_libraries(smply_asyncutil INTERFACE smply::smply smply::util)
 target_compile_features(smply_asyncutil INTERFACE cxx_std_20)
 set_target_properties(smply_asyncutil PROPERTIES EXPORT_NAME asyncutil)
 
+# --- smply::run: the update run, NOT part of the core (ADR-0027) -------------
+#
+# UpdateRun drives an update to its end through three hooks and a wait seam;
+# ReconnectPolicy is the backoff arithmetic it uses; DispatcherWait is the real
+# wait, which reads steady_clock and blocks on a condition variable. That last
+# part is why this is a separate target, as smply::util is: libsmply never
+# links it, and check_public_headers.py rejects a core header or src/ file
+# that includes one of its headers. The policy *numbers* are not in it: the
+# installed ReconnectSettings defaults to "do not reconnect" (ADR-0027).
+add_library(smply_run STATIC
+    src/run/dispatcher_wait.cpp
+    src/run/update_run.cpp
+)
+add_library(smply::run ALIAS smply_run)
+target_link_libraries(smply_run
+    PUBLIC
+        smply::smply
+        smply::util
+    PRIVATE
+        $<BUILD_INTERFACE:smply_internal_options>
+)
+target_compile_features(smply_run PUBLIC cxx_std_20)
+set_target_properties(smply_run PROPERTIES
+    POSITION_INDEPENDENT_CODE ON
+    EXPORT_NAME run
+)
+
 # Internal access for tests only. Not installed, not for consumers.
 add_library(smply_internal INTERFACE)
 add_library(smply::smply_internal ALIAS smply_internal)
@@ -285,7 +312,7 @@ endif()
 # the comment there for why a late include only looks like it works.
 include(CMakePackageConfigHelpers)
 
-install(TARGETS smply smply_util smply_asyncutil
+install(TARGETS smply smply_util smply_asyncutil smply_run
     EXPORT smplyTargets
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}

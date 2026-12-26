@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Measure how long the peer is unreachable after an SMP reset.
 
-`support/dfu_app/reconnect_policy.hpp` ships defaults that were chosen without
+`support/dfu_app/bench_reconnect.hpp` holds the numbers the tools use, chosen without
 hardware. This is the stopwatch that replaces the guess: for each of N
 iterations it connects, sends an OS-group reset, and records -- relative to the
 moment the device accepted the reset --

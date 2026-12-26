@@ -7,6 +7,8 @@
 
 #include "smply/smp_client.hpp"
 
+#include "detail/client_participant.hpp"
+
 #include "fake_transport.hpp"
 #include "manual_clock.hpp"
 #include "message_builder.hpp"
@@ -17,6 +19,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <system_error>
 #include <vector>
@@ -1459,4 +1462,129 @@ TEST_CASE("a device reason is attached to the protocol error", "[client]")
     REQUIRE(captured->code() == ErrorCode::ProtocolError);
     REQUIRE(captured->reason() == "busy");
     REQUIRE(captured->mgmt().has_value());
+}
+
+// ---------------------------------------------------------------------------
+// The one pump (ADR-0027): what FirmwareUpdater relies on to run its deadlines
+// from SmpClient::poll().
+
+namespace {
+
+/// Attaches for its lifetime, as FirmwareUpdater does. Declared after the
+/// fixture, so it detaches before the client is destroyed.
+class Probe final : public smply::detail::ClientParticipant
+{
+public:
+    Probe(SmpClient& client, std::vector<int>& log, int id) : client_{&client}, log_{&log}, id_{id}
+    {
+        smply::detail::ClientAccess::attach(client, *this);
+    }
+
+    Probe(const Probe&) = delete;
+    Probe(Probe&&) = delete;
+    Probe& operator=(const Probe&) = delete;
+    Probe& operator=(Probe&&) = delete;
+
+    ~Probe()
+    {
+        smply::detail::ClientAccess::detach(*client_, *this);
+    }
+
+    void on_poll(smply::TimePoint now) override
+    {
+        log_->push_back(id_);
+        polled_at = now;
+        if (on_poll_hook) {
+            on_poll_hook();
+        }
+    }
+
+    [[nodiscard]] std::optional<smply::TimePoint> participant_deadline() const noexcept override
+    {
+        return deadline;
+    }
+
+    std::optional<smply::TimePoint> deadline;
+    std::optional<smply::TimePoint> polled_at;
+    std::function<void()> on_poll_hook;
+
+private:
+    SmpClient* client_;
+    std::vector<int>* log_;
+    int id_;
+};
+
+} // namespace
+
+TEST_CASE("an attached participant is polled after the client's own work, with its now",
+          "[client][pump]")
+{
+    Fixture fixture;
+    std::vector<int> log;
+    Probe probe{fixture.client, log, 1};
+
+    fixture.client.defer([&] { log.push_back(0); });
+    fixture.clock.advance(std::chrono::seconds{3});
+    fixture.client.poll(fixture.clock.now());
+
+    // Deferred work first, then the participant: the order an application
+    // used when it called the updater's poll() after the client's.
+    CHECK(log == std::vector<int>{0, 1});
+    CHECK(probe.polled_at == fixture.clock.now());
+}
+
+TEST_CASE("participants are polled in attach order, and attaching twice is a no-op",
+          "[client][pump]")
+{
+    Fixture fixture;
+    std::vector<int> log;
+    Probe first{fixture.client, log, 1};
+    const Probe second{fixture.client, log, 2};
+    smply::detail::ClientAccess::attach(fixture.client, first);
+
+    fixture.client.poll(fixture.clock.now());
+
+    CHECK(log == std::vector<int>{1, 2});
+}
+
+TEST_CASE("next_deadline is the earliest of the client's and every participant's", "[client][pump]")
+{
+    Fixture fixture;
+    std::vector<int> log;
+    Probe early{fixture.client, log, 1};
+    Probe late{fixture.client, log, 2};
+    const smply::TimePoint now = fixture.clock.now();
+
+    // Nothing outstanding anywhere.
+    CHECK(fixture.client.next_deadline() == std::nullopt);
+
+    late.deadline = now + std::chrono::seconds{9};
+    CHECK(fixture.client.next_deadline() == late.deadline);
+
+    early.deadline = now + std::chrono::seconds{2};
+    CHECK(fixture.client.next_deadline() == early.deadline);
+
+    // A request's deadline still counts, and wins when it is sooner.
+    RequestSpec spec;
+    spec.group = Group::Os;
+    spec.command = 0;
+    spec.timeout = std::chrono::seconds{1};
+    static_cast<void>(fixture.client.request(spec, [](const Result<RawResponse>&) {}));
+    CHECK(fixture.client.next_deadline() == now + std::chrono::seconds{1});
+}
+
+TEST_CASE("a participant detached by another's poll is not polled", "[client][pump]")
+{
+    Fixture fixture;
+    std::vector<int> log;
+    const Probe bystander{fixture.client, log, 9}; // stays attached throughout
+    std::optional<Probe> victim;
+    Probe killer{fixture.client, log, 1};
+    victim.emplace(fixture.client, log, 2);
+    killer.on_poll_hook = [&] { victim.reset(); };
+
+    fixture.client.poll(fixture.clock.now());
+
+    CHECK(log == std::vector<int>{9, 1});
+    CHECK_FALSE(victim.has_value());
 }

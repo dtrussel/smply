@@ -21,6 +21,12 @@ git; commit `97f1647` is the last to carry the per-phase record in
 
 ### Added
 
+* **`smply::run`, a new installed target** with `smply::UpdateRun`, which
+  drives one update to its end through three hooks (open a link, approve the
+  image, observe events), and the `ReconnectPolicy` and `DispatcherWait` it
+  uses, in `smply/run/` (ADR-0027). They were `smply::dfu_app` support code;
+  an out-of-tree application can now link them with `find_package(smply)`.
+
 * **`ImageManagement::resumable(handle)`**: whether a dropped link suspended
   the upload, so that `resume()` continues it. It is already true inside the
   completion callback that reports the drop.
@@ -34,6 +40,20 @@ git; commit `97f1647` is the last to carry the per-phase record in
 
 ### Changed
 
+* **Breaking: one pump.** `SmpClient::poll(now)` now drives the timers of every
+  `FirmwareUpdater` built over that client, and `SmpClient::next_deadline()`
+  includes their deadlines. `FirmwareUpdater::poll()` and
+  `FirmwareUpdater::next_deadline()` are removed (ADR-0027, amending ADR-0003).
+  Delete the `updater.poll(now)` call and wait on `client.next_deadline()`
+  alone; the order and the time every timer sees are unchanged. A debug build
+  asserts in `~SmpClient` that no updater outlives its client, which the
+  documentation already required.
+* **Breaking: `UpdateRun`, `ReconnectPolicy` and `DispatcherWait` moved** from
+  `smply::dfu_app` (`support/dfu_app/`) to `smply` (`smply/run/`, target
+  `smply::run`). **`ReconnectSettings{}` now means "do not reconnect"**: the
+  installed type carries no defaults, because they were one bench's
+  measurements (ADR-0027). The old values, 500 ms doubling to 8 s with six
+  attempts, are `dfu_app::bench_reconnect_settings()`, which the examples use.
 * **An image source that fails with `Disconnected` now fails the update.**
   `FirmwareUpdater` used to read any `Disconnected` upload failure as a
   dropped link and ask for a reconnect, whose resume `ImageManagement` then
@@ -46,8 +66,8 @@ git; commit `97f1647` is the last to carry the per-phase record in
   update with another handler and leave the run deaf, and a refused start is
   `RunEnd::Refused`. A `confirm()` or `resume_after_reconnect()` the updater
   refuses now cancels the update and ends the run as `ErrorCode::Internal`;
-  it used to be ignored, leaving the update waiting for ever. Support code,
-  outside the stable surface (ADR-0016).
+  it used to be ignored, leaving the update waiting for ever. It was support
+  code then; it is now `smply::UpdateRun`, installed (see above).
 * **The examples' stub device runs the MCUboot mode it reports.** It used to
   report `--stub-mode` and swap with revert whatever it claimed. Its boot
   rules now come from the boot model `ServerSimulator` decides with

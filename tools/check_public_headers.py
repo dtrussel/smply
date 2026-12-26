@@ -74,13 +74,19 @@ PUBLIC_LAYERS: dict[str, int] = {
     "util/dispatcher": 1,
     "async/task": 1,
     "async/future": 2,
+    # smply::run (ADR-0027): the update run, above the updater it drives, and
+    # DispatcherWait above both it and Dispatcher.
+    "run/reconnect_policy": 1,
+    "run/update_run": 6,
+    "run/dispatcher_wait": 7,
 }
 
 # Headers of the targets libsmply never links. Nothing outside this set may
 # include them -- no core header, and no file under src/ except the one that
 # implements the header. Otherwise a header-only target would compile its way
 # into the core without anything failing to link.
-SEPARATE_TARGET_HEADERS = {"util/dispatcher", "async/task", "async/future"}
+SEPARATE_TARGET_HEADERS = {"util/dispatcher", "async/task", "async/future",
+                           "run/reconnect_policy", "run/update_run", "run/dispatcher_wait"}
 
 # Rule 5. For each directory under src/ ("" is src/ itself): the internal
 # directories it may include, and the highest public layer it may include.
@@ -96,13 +102,18 @@ SOURCE_DEPENDENCIES: dict[str, tuple[set[str], int]] = {
     "groups/image": ({"groups/image", "groups", "cbor", "detail"}, 4),
     "groups/statistics": ({"groups/statistics", "groups", "cbor", "detail"}, 4),
     "groups/settings": ({"groups/settings", "groups", "cbor", "detail"}, 4),
-    "dfu": ({"dfu"}, 5),
+    # detail/ for the one pump (ADR-0027): the updater attaches to its client.
+    "dfu": ({"dfu", "detail"}, 5),
     "util": ({"util"}, 0),
+    "run": ({"run"}, 0),
 }
-OWN_PUBLIC_HEADER = {"dfu": "dfu/firmware_updater", "util": "util/dispatcher",
-                     "groups/os": "groups/os", "groups/image": "groups/image",
-                     "groups/statistics": "groups/statistics",
-                     "groups/settings": "groups/settings"}
+# A directory that implements more than one header names them as a set.
+OWN_PUBLIC_HEADER: dict[str, str | set[str]] = {
+    "run": {"run/update_run", "run/dispatcher_wait"},
+    "dfu": "dfu/firmware_updater", "util": "util/dispatcher",
+    "groups/os": "groups/os", "groups/image": "groups/image",
+    "groups/statistics": "groups/statistics",
+    "groups/settings": "groups/settings"}
 
 QUOTED_INCLUDE = re.compile(r'^\s*#\s*include\s*"([^"]+)"')
 
@@ -176,7 +187,8 @@ def check_source_dependencies() -> list[str]:
         for lineno, include in _quoted_includes(path):
             public = _public_name(include)
             if public is not None:
-                if public == OWN_PUBLIC_HEADER.get(directory):
+                own = OWN_PUBLIC_HEADER.get(directory)
+                if public == own or (isinstance(own, set) and public in own):
                     continue
                 if public in SEPARATE_TARGET_HEADERS:
                     errors.append(

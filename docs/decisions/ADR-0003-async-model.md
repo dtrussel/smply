@@ -1,6 +1,9 @@
 # ADR-0003 — Sans-IO callbacks with an application-driven pump
 
-**Status:** Accepted (2026-09-04)
+**Status:** Accepted (2026-09-04); amended by
+[ADR-0027](ADR-0027-one-pump-and-the-installed-update-run.md) (2026-12-26): the
+application pumps `SmpClient` alone, whose `poll()` and `next_deadline()` now
+cover `FirmwareUpdater`'s deadlines too.
 
 ## Context
 

@@ -48,6 +48,10 @@
 
 namespace smply {
 
+namespace detail {
+class ClientAccess;
+} // namespace detail
+
 /// Tuning and defensive bounds for one client (docs/architecture.md section 9).
 struct SmpClientConfig
 {
@@ -277,6 +281,10 @@ private:
     void on_bytes(ConstBytes bytes) override;
     void on_transport_error(Error error) override;
     void on_disconnected(Error error) override;
+
+    // How FirmwareUpdater's deadlines join this client's poll() (ADR-0027).
+    // Internal: nothing outside the library can name what it attaches.
+    friend class detail::ClientAccess;
 
     class Impl;
     std::unique_ptr<Impl> impl_;
