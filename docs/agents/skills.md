@@ -18,7 +18,7 @@ developer, and nothing updates itself.
 ## The skills
 
 Upstream: [mattpocock/skills](https://github.com/mattpocock/skills), MIT, at
-commit `b0618bc436ad893b3c5e84e55fba86586d34a404` (2026-10-08). The licence and
+commit `688f28b1fffc493a91d0d92f4a41ec1a8a853194` (2026-12-23). The licence and
 provenance are in `.claude/skills/THIRD-PARTY-NOTICES.md`. The copies are
 byte-identical to that commit: the project's adaptations are in
 `docs/agents/` and `CLAUDE.md`, never in the skill files, so an update is a
@@ -39,7 +39,7 @@ skill):
 | `/wayfinder` | Chart work too big for one session as a map of decision tickets in a plan document |
 | `/to-spec` | Turn the conversation into a plan document, published per `issue-tracker.md` |
 | `/to-tickets` | Break a plan into stages with blocking edges, in that plan document |
-| `/implement` | Work a plan stage test-first, then review it, then commit |
+| `/implement` | Work a plan stage test-first, commit it, then review the session's commits |
 | `/implement-spec` | Work a whole plan's stages with parallel implementers, merged on one branch |
 | `/triage` | Move roadmap rows through triage states (`triage-labels.md`) |
 | `/improve-codebase-architecture` | Find deepening opportunities, as an HTML report in the temp directory, then grill one |
@@ -155,7 +155,7 @@ which chooses the version for you, or the self-updating `mattpocock-skills`
 plugin, which would install every skill a second time.
 
 1. Pick the upstream commit and read what changed:
-   `git log b0618bc..<new-sha>` in a clone of mattpocock/skills, or its
+   `git log 688f28b..<new-sha>` in a clone of mattpocock/skills, or its
    CHANGELOG. Read every changed `SKILL.md` and any script before taking it.
 2. Re-install the same set at that commit, with telemetry off:
 

@@ -2,7 +2,7 @@
 
 Every skill directory here is copied unmodified from
 [mattpocock/skills](https://github.com/mattpocock/skills) at commit
-`b0618bc436ad893b3c5e84e55fba86586d34a404` (2026-10-08), with the `skills` CLI
+`688f28b1fffc493a91d0d92f4a41ec1a8a853194` (2026-12-23), with the `skills` CLI
 1.7.1 (`npx skills add ... --copy`). `skills-lock.json` at the repository root
 records each skill's upstream path and content hash. These files are
 development tooling for Claude Code: they are not part of smply's library, are
