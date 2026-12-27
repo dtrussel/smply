@@ -405,7 +405,7 @@ TEST_CASE("a first chunk longer than the declared image is an overrun", "[simula
     // Zephyr checks the overrun only on the continuation path, where a first
     // chunk longer than the whole image would instead run off the end of the
     // flash area. The double raises the same error rather than corrupting its
-    // own memory; the deviation is recorded in the roadmap.
+    // own memory; server_simulator.cpp records the deviation.
     Device device;
     const std::vector<std::byte> image = make_firmware(kBody);
 

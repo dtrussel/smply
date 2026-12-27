@@ -39,7 +39,7 @@ ADR bodies record the context of their day, including development-phase IDs
 | [0015](ADR-0015-hardware-evidence.md) | Hardware evidence and isolated bench tooling | Accepted |
 | [0016](ADR-0016-installed-package-and-versioning.md) | What the installed package contains, and what a version promises | Accepted; target list extended by 0019 and 0027 |
 | [0017](ADR-0017-serial-framing-placement.md) | MCUmgr serial framing: portable, in `transports/serial/`, with a receiver | Accepted; decision 1 qualified by 0020 |
-| [0018](ADR-0018-maintenance-process.md) | A maintenance process: a backlog, not a phase log | Accepted |
+| [0018](ADR-0018-maintenance-process.md) | A maintenance process: a backlog, not a phase log | Accepted; decision 1 superseded in part by 0028 |
 | [0019](ADR-0019-async-adapters.md) | Coroutine and future adapters, in an installed `smply::asyncutil` | Accepted |
 | [0020](ADR-0020-serial-port-reference-adapter.md) | A reference serial port adapter, in `transports/serial_port/`, not installed | Accepted |
 | [0021](ADR-0021-multi-image-update.md) | Several images on one device in one update, with per-image commit ownership | Accepted; decisions 2 and 3 superseded in part by 0022 |
@@ -49,3 +49,4 @@ ADR bodies record the context of their day, including development-phase IDs
 | [0025](ADR-0025-bootloader-mode-aware-update.md) | The updater follows the MCUboot mode the device reports | Accepted |
 | [0026](ADR-0026-os-diagnostic-on-error.md) | An `Error` carries the OS diagnostic behind a transport failure | Accepted; amends 0002 |
 | [0027](ADR-0027-one-pump-and-the-installed-update-run.md) | One pump, and the update run installed as `smply::run` | Accepted; amends 0003 and 0016 |
+| [0028](ADR-0028-github-issues-as-the-tracker.md) | Open work is tracked in GitHub Issues | Accepted; supersedes 0018's decision 1 in part |

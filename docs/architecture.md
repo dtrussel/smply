@@ -44,7 +44,7 @@ smply is a **library**, not a service. It owns protocol state only.
 | G3 | Protocol layers are separable | SMP framing has no knowledge of groups; groups have no knowledge of DFU; nothing below `dfu/` knows what a firmware file is. |
 | G4 | Hostile device input cannot hurt the host | Every length is validated against a configured bound before allocation; fuzzers run over the parser and reassembler. |
 | G5 | New MCUmgr groups and transports are additive | A group is a leaf module depending only on `SmpClient` + the CBOR façade. A transport implements one interface. |
-| G6 | A new contributor can continue from the repo alone | Living docs, a backlog roadmap and ADRs, enforced by the documentation gate and the Definition of Done (ADR-0013, ADR-0018). |
+| G6 | A new contributor can continue from the repo alone | Living docs and ADRs, enforced by the documentation gate and the Definition of Done (ADR-0013, ADR-0018). Only the list of open work is outside the repository, in GitHub Issues (ADR-0028). |
 
 Explicit non-goals: server-side SMP, MCUmgr groups other than 0 to 3,
 image signing/verification, BLE connection management, an async framework.

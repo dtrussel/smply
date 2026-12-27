@@ -3,7 +3,7 @@
 // Bench-only BLE link logging for the BL54L15 peer (tests/hil/README.md).
 //
 // BLE upload throughput on this bench depends on the update's direction
-// (roadmap backlog). The central decides the connection parameters, the PHY
+// (issue #87). The central decides the connection parameters, the PHY
 // and, with the peripheral, the data length and ATT MTU, and nothing on the
 // client side reports them. This logs each as it is set or changed, as one
 // "smply-bench:" line on the console, which uart_log.py already captures for

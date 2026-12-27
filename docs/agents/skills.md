@@ -36,12 +36,12 @@ skill):
 | `/ask-matt` | Ask which skill or flow fits the situation |
 | `/grill-with-docs` | Interview you about a plan until it is settled, recording terms and ADR candidates as they resolve |
 | `/grill-me` | The same interview, recording nothing |
-| `/wayfinder` | Chart work too big for one session as a map of decision tickets in a plan document |
-| `/to-spec` | Turn the conversation into a plan document, published per `issue-tracker.md` |
-| `/to-tickets` | Break a plan into stages with blocking edges, in that plan document |
-| `/implement` | Work a plan stage test-first, commit it, then review the session's commits |
-| `/implement-spec` | Work a whole plan's stages with parallel implementers, merged on one branch |
-| `/triage` | Move roadmap rows through triage states (`triage-labels.md`) |
+| `/wayfinder` | Chart work too big for one session as a map issue with decision tickets under it |
+| `/to-spec` | Turn the conversation into a spec, published as an issue |
+| `/to-tickets` | Break a spec into sub-issues with blocking edges |
+| `/implement` | Work a ticket test-first, commit it, then review the session's commits |
+| `/implement-spec` | Work a whole spec's tickets with parallel implementers, merged on one branch |
+| `/triage` | Move issues through triage states (`triage-labels.md`) |
 | `/improve-codebase-architecture` | Find deepening opportunities, as an HTML report in the temp directory, then grill one |
 | `/handoff` | Summarise the session into a file in the OS temp directory for another agent |
 | `/to-questionnaire` | Write a questionnaire for someone who holds the answer you lack |
@@ -55,7 +55,7 @@ always in context):
 
 | Skill | Use it for |
 | ----- | ---------- |
-| `code-review` | Two-axis review of a diff: the project's standards, and the plan it implements. **Replaces the built-in `/code-review`**; the built-in reviewer is still `/review` |
+| `code-review` | Two-axis review of a diff: the project's standards, and the issue it implements. **Replaces the built-in `/code-review`**; the built-in reviewer is still `/review` |
 | `tdd` | Red-green loop at agreed seams, with Catch2 and the doubles in `docs/testing.md` |
 | `diagnosing-bugs` | Build a tight failing loop first, then hypothesise and fix |
 | `codebase-design` | Deep-module vocabulary for interface and seam decisions |
@@ -78,15 +78,15 @@ call resolves.
 
 ### Where the skills' assumptions differ from this project
 
-The skills were written for GitHub Issues, `GLOSSARY.md`, `docs/adr/` and a
-writable working directory. `CLAUDE.md` tells every skill that these files
+The skills were written for `GLOSSARY.md`, `docs/adr/`, a working `gh issue` and
+a writable working directory. `CLAUDE.md` tells every skill that these files
 win over its own text:
 
-* "the issue tracker" is `docs/roadmap.md` plus a plan document, never `gh`
-  ([`issue-tracker.md`](issue-tracker.md)); `/wayfinder`'s map and
-  `/implement-spec`'s tickets live in a plan document too;
-* triage roles are recorded on roadmap rows, not as labels, and rejected
-  requests become resolved open questions, not `.out-of-scope/` files
+* the issue tracker is GitHub Issues, as the skills expect, but through
+  `gh api`, because cloud sessions refuse `gh issue`
+  ([`issue-tracker.md`](issue-tracker.md));
+* triage has a sixth state, `deferred`, and a third category, `question`, and a
+  rejected request is a closed `wontfix` issue, not an `.out-of-scope/` file
   ([`triage-labels.md`](triage-labels.md));
 * ADRs are `docs/decisions/ADR-NNNN-*.md` in the full format, superseded,
   never edited ([`domain.md`](domain.md)); `/wait-what` and the other
@@ -179,8 +179,8 @@ plugin, which would install every skill a second time.
    `.claude/skills/THIRD-PARTY-NOTICES.md`, and the licence text there if it
    changed.
 4. Run `python3 .claude/validate.py`, then `git diff`: check new references to
-   GitHub, `.scratch/` or `docs/adr/` against `docs/agents/`, and new skill
-   dependencies against the installed set.
+   `.scratch/`, `.out-of-scope/` or `docs/adr/` against `docs/agents/`, and new
+   skill dependencies against the installed set.
 5. Commit the skills, the lock file and these notes together, saying in the
    message what changed upstream and why it was taken.
 

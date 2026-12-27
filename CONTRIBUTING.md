@@ -7,11 +7,12 @@ Thank you for looking. This file is the front door; the working guide is
 
 ## How work is organised
 
-[`docs/roadmap.md`](docs/roadmap.md) is the backlog: what is in progress, what
-is open, and the open questions. A change works one item from it and stays
-inside that item. Anything else it finds goes into the backlog. Finished items
-are deleted from the roadmap rather than struck through, because the history
-is in git, and the reasoning behind a change belongs in its commit message
+Open work is in [GitHub Issues](https://github.com/dtrussel/smply/issues)
+([ADR-0028](docs/decisions/ADR-0028-github-issues-as-the-tracker.md)), and
+[`docs/roadmap.md`](docs/roadmap.md) has the current state and the open
+questions. A change works one issue, stays inside it, and closes it with
+`Closes #<n>`. Anything else it finds becomes a new issue. History is in git,
+and the reasoning behind a change belongs in its commit message
 ([ADR-0018](docs/decisions/ADR-0018-maintenance-process.md)).
 
 Documentation is part of the product. A change that makes

@@ -306,7 +306,8 @@ whole-core thresholds are enforced. gcovr has no per-directory threshold, and
 four separate invocations would turn one number into five that can disagree. A
 number recorded by hand decays: treat these as "true when last measured", and
 re-measure rather than quote them. A directory could fall below 90 % with CI
-green. The roadmap's backlog tracks this.
+green. Issue
+[#79](https://github.com/dtrussel/smply/issues/79) tracks this.
 
 **A template is counted once per instantiation.** `src/groups/common.hpp`'s
 `send()`, `complete()` and `reject()` are instantiated for every result type a
@@ -547,10 +548,15 @@ transitively while leaving the former empty.
 * **R1.** Files under `include/smply/`, `src/smp/`, `src/dfu/` or
   `src/groups/` changed, but no file under `docs/` did. The PR body can waive
   this with `Docs-Impact: none` and a one-line justification.
-* **R2.** The roadmap is not a backlog
-  ([ADR-0018](decisions/ADR-0018-maintenance-process.md)), in any of these ways:
+* **R2.** The roadmap does not keep to its part, which is the current state, the
+  way to the open work and the open questions
+  ([ADR-0028](decisions/ADR-0028-github-issues-as-the-tracker.md)), in any of
+  these ways:
   * one of its required sections is missing;
-  * a row is struck through, when a done item should be deleted;
+  * it has a table outside "Open questions", because open work belongs in
+    GitHub Issues;
+  * an open question's row does not link its issue;
+  * a row is struck through;
   * a document cites an open question (`O<n>`) that the roadmap's table does
     not define.
 * **R3.** An ADR is referenced but does not exist, an ADR's `Status:` is not
@@ -601,7 +607,7 @@ person reading the document against the code.
 A change, whether a feature or a fix, is done only when **all** of these hold:
 
 1. Implementation is complete for the stated scope. Anything deferred is
-   written down in the roadmap's backlog, not left implicit.
+   filed as an issue, not left implicit.
 2. Tests exist and pass, **including error paths**, at the level
    [`testing.md`](testing.md) prescribes for that component.
 3. All required gates above are green.
@@ -614,8 +620,9 @@ A change, whether a feature or a fix, is done only when **all** of these hold:
    [`protocol-notes.md`](protocol-notes.md).
 7. Significant design decisions have an ADR. A decision that contradicts an
    existing ADR **supersedes** it explicitly, never silently.
-8. [`roadmap.md`](roadmap.md) is current. Items this change finished are
-   deleted, and anything it found is added.
+8. The tracker is current: the change closes the issue it finishes, and
+   anything it found is filed. [`roadmap.md`](roadmap.md)'s current state and
+   open questions still hold.
 9. No known contradiction between docs and code is left undocumented.
 10. The repository alone is enough for the next contributor, with no reliance
     on chat history. A lesson that will bite again goes into

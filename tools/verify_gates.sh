@@ -354,11 +354,21 @@ restore tests/consumption/fetchcontent/CMakeLists.txt
 # everything would make them all pass.
 expect_ok "check_docs passes on the unmodified tree" python3 tools/check_docs.py
 
-# 8. Docs R2: the roadmap is a backlog.
+# 8. Docs R2: the roadmap holds no backlog.
 # Each violation is appended, not patched into real content, so no later edit
 # to the roadmap can turn a case into a no-op that still reports PASS.
 printf '\n| ~~A finished item, struck through instead of deleted~~ | - |\n' >> "$WORK/docs/roadmap.md"
 expect_fail "check_docs R2 rejects a struck-through roadmap row" \
+    python3 tools/check_docs.py
+restore docs/roadmap.md
+
+printf '\n## Backlog\n\n| An item that belongs in an issue | when asked |\n' >> "$WORK/docs/roadmap.md"
+expect_fail "check_docs R2 rejects a backlog table in the roadmap" \
+    python3 tools/check_docs.py
+restore docs/roadmap.md
+
+printf '\n| O98 | A question? | **Open.** It links no issue. |\n' >> "$WORK/docs/roadmap.md"
+expect_fail "check_docs R2 rejects an open question without an issue" \
     python3 tools/check_docs.py
 restore docs/roadmap.md
 

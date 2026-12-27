@@ -93,7 +93,7 @@ fixes it, `cbor::Reader::for_each_map_in_array` no longer enters and exits
 elements in place; it peeks, skips with `QCBORDecode_VGetNextConsume()` and
 decodes each element from its own byte range in a child reader
 (`src/cbor/reader.cpp`). The pin is unchanged and ADR-0007 stands. Reporting it
-upstream is in the roadmap's backlog.
+upstream is issue [#63](https://github.com/dtrussel/smply/issues/63).
 
 ## Platform (adapter targets only)
 

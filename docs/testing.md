@@ -1199,7 +1199,8 @@ was never attempted.
 
 The advisory `hil.yml` workflow is committed and **not commissioned**: no
 self-hosted runner exists yet, so the suite has only run from the bench by hand.
-Commissioning it is in the roadmap's acceptance gaps.
+Commissioning it is issue
+[#29](https://github.com/dtrussel/smply/issues/29).
 
 ## 7. Determinism rules
 

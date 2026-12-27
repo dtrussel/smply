@@ -292,7 +292,7 @@ whatever it sends.
 
 * **Several devices in one update.** Each `FirmwareUpdater` updates one device.
   A product without a coordinator MCU needs a host-side coordinator. That is
-  on the roadmap, and ADR-0021 records why it was not the choice here.
+  issue [#40](https://github.com/dtrussel/smply/issues/40), and ADR-0021 records why it was not the choice here.
 * **A deflated package.** `support/dfu_package/` reads the stored zip that nRF
   Connect SDK's sysbuild writes, and refuses deflate with a clear error.
 

@@ -7,9 +7,10 @@ Enforces that documentation stays a first-class product artefact:
   R1  code changes under include/smply, src/smp, src/dfu or src/groups must be
       accompanied by a docs/ change, unless the PR body carries
       'Docs-Impact: none' with a justification;
-  R2  the roadmap is a backlog: its required sections exist, it carries no
-      struck-through rows (done items are deleted, not struck), and every
-      open-question ID (O<n>) a document cites is defined in its table;
+  R2  the roadmap holds no backlog (ADR-0028): its required sections exist, its
+      only table is the open questions, an open question links its GitHub
+      issue, no row is struck through, and every open-question ID (O<n>) a
+      document cites is defined in that table;
   R3  every ADR referenced from a doc exists, every ADR has a valid Status, and
       every ADR is listed in the index, docs/decisions/README.md;
   R4  every public symbol declared in include/smply/ has a /// doc comment;
@@ -128,7 +129,7 @@ def rule_1_docs_accompany_code(base: str | None, verbose: bool) -> list[str]:
     ]
 
 
-ROADMAP_SECTIONS = ("## Current state", "## Open questions", "## Backlog")
+ROADMAP_SECTIONS = ("## Current state", "## Open work", "## Open questions")
 
 # An open-question ID as the documents cite it. The look-behind keeps compiler
 # flags (-O2) and identifiers (IO3) out.
@@ -148,23 +149,30 @@ def rule_2_roadmap_consistency() -> list[str]:
         if heading not in lines:
             errors.append(f"docs/roadmap.md has no '{heading}' section")
 
-    # A finished item is deleted, not struck through (ADR-0018). Struck rows
-    # are how the old roadmap grew to thousands of lines.
+    # A finished item is closed, not struck through (ADR-0018, ADR-0028). Struck
+    # rows are how the old roadmap grew to thousands of lines.
     for number, line in enumerate(lines, 1):
         if line.startswith("|") and "~~" in line:
             errors.append(f"docs/roadmap.md:{number} strikes a row through; delete it instead")
 
     # The open-questions table defines the IDs. It runs from its heading to the
-    # next '## ' heading.
+    # next '## ' heading. Any other table is a backlog growing back: open work
+    # is in GitHub Issues, and so is an open question's discussion (ADR-0028).
     defined: set[str] = set()
     in_questions = False
-    for line in lines:
+    for number, line in enumerate(lines, 1):
         if line.startswith("## "):
             in_questions = line == "## Open questions"
             continue
+        if line.startswith("|") and not in_questions:
+            errors.append(f"docs/roadmap.md:{number} is a table row outside '## Open questions'; "
+                          "open work belongs in a GitHub issue")
         row = re.match(r"^\|\s*(O\d+)\s*\|", line)
         if in_questions and row:
             defined.add(row.group(1))
+            if "**Open" in line and not re.search(r"/issues/\d+\)", line):
+                errors.append(f"docs/roadmap.md:{number} leaves {row.group(1)} open without "
+                              "linking its GitHub issue")
     if not defined:
         errors.append("docs/roadmap.md defines no open questions (no '| O<n> |' rows)")
         return errors
@@ -550,7 +558,7 @@ def main() -> int:
 
     all_errors: list[tuple[str, list[str]]] = [
         ("R1 docs accompany code", rule_1_docs_accompany_code(resolve_base(args.base), args.verbose)),
-        ("R2 roadmap is a backlog", rule_2_roadmap_consistency()),
+        ("R2 roadmap holds no backlog", rule_2_roadmap_consistency()),
         ("R3 ADR integrity", rule_3_adrs()),
         ("R4 public symbols documented", rule_4_public_symbols_documented()),
         ("R5 layout tree exists", rule_5_layout_tree_exists(args.verbose)),

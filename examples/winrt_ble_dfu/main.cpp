@@ -105,7 +105,7 @@ struct Options
 };
 
 /// The shared flags this tool offers: no package, so no `--package`,
-/// `--commit` or `--board` (see the roadmap's backlog).
+/// `--commit` or `--board` (issue #64).
 constexpr UpdateFlags kFlags{.packages = false};
 
 /// Parses `--mode`. Two of the five are not `UpdateMode` values at all.
