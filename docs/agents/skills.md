@@ -175,8 +175,9 @@ plugin, which would install every skill a second time.
    claude-code` writes only `.claude/skills/`. The command overwrites the
    listed skills and `skills-lock.json` and touches nothing else. A skill
    removed upstream must be deleted by hand.
-3. Update the commit in this file and in `.claude/skills/THIRD-PARTY-NOTICES.md`,
-   and the licence text there if it changed.
+3. Update the commit in this file, in `docs/dependencies.md` and in
+   `.claude/skills/THIRD-PARTY-NOTICES.md`, and the licence text there if it
+   changed.
 4. Run `python3 .claude/validate.py`, then `git diff`: check new references to
    GitHub, `.scratch/` or `docs/adr/` against `docs/agents/`, and new skill
    dependencies against the installed set.

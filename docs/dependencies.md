@@ -54,7 +54,7 @@ installed.
 
 | Name | Pin | Purpose / licence |
 | --- | --- | --- |
-| mattpocock/skills | `b0618bc436ad893b3c5e84e55fba86586d34a404`, 27 skills in `.claude/skills/` | Engineering workflow skills for Claude Code; MIT, notice in `.claude/skills/THIRD-PARTY-NOTICES.md` |
+| mattpocock/skills | `688f28b1fffc493a91d0d92f4a41ec1a8a853194`, 27 skills in `.claude/skills/` | Engineering workflow skills for Claude Code; MIT, notice in `.claude/skills/THIRD-PARTY-NOTICES.md` |
 | `skills` CLI (vercel-labs/skills) | 1.7.1, run with `npx` only to install or update | Copies the skills and writes `skills-lock.json`; MIT |
 
 ## Hardware bench only (never linked or shipped)
