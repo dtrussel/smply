@@ -2,7 +2,7 @@
 
 ## What changed, and why
 
-<!-- The roadmap item this works, and the reasoning a reviewer needs. -->
+<!-- The issue this works (`Closes #<n>`), and the reasoning a reviewer needs. -->
 
 ## Documentation
 

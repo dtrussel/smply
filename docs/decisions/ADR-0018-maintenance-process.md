@@ -1,7 +1,9 @@
 # ADR-0018 — A maintenance process: a backlog, not a phase log
 
 **Status:** Accepted (2026-09-24). Supersedes rule 4 of ADR-0013 and the
-session-log half of its rule 1; ADR-0013's other rules stand.
+session-log half of its rule 1; ADR-0013's other rules stand. Decision 1, except
+its open-questions table, superseded by
+[ADR-0028](ADR-0028-github-issues-as-the-tracker.md) (2026-12-27).
 
 ## Context
 

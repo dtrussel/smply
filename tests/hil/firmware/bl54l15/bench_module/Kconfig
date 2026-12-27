@@ -20,6 +20,6 @@ config SMPLY_BENCH_BLE_LOG
 	help
 	  Logs each connection's interval, latency, supervision timeout, PHY,
 	  data length and ATT MTU as they are set and changed, for the
-	  throughput investigation (roadmap). The two BT_USER_* options it needs
+	  throughput investigation (issue #87). The two BT_USER_* options it needs
 	  change BT_AUTO_DATA_LEN_UPDATE's default, so the peer pins that
 	  explicitly. Bench firmware only; see smply_bench_ble_log.c.

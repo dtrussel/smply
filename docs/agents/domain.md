@@ -39,8 +39,9 @@ ADRs are **not** in `docs/adr/` and do not use the short format in
 * the format `Status · Context · Decision · Alternatives considered ·
   Consequences`, with `**Status:** Proposed` until a human accepts it;
 * a row in `docs/decisions/README.md`;
-* an accepted ADR is never edited to change it. A new ADR supersedes it, and
-  the old one's status becomes `Superseded by ADR-NNNN`. Then
+* an accepted ADR is never edited to change it, and never deleted, whatever
+  `ADR-FORMAT.md` says about deleting the old one. A new ADR supersedes it,
+  and the old one's status becomes `Superseded by ADR-NNNN`. Then
   `architecture.md`, `design.md` and the roadmap are updated, and only then is
   the code changed (`docs/handoff.md`, "Changing an architectural decision").
 

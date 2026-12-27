@@ -304,9 +304,8 @@ three methods, and nothing above the client should be able to synthesise bytes.
 destructor detaches from the transport it holds, and `rebind_transport()`
 detaches from the one it replaces; a transport destroyed first leaves those
 calls dangling. Declaring the transport before the client is enough, and is what
-the tests do. The transport contract states the converse — a listener outliving
-its transport — but not this direction; the roadmap's backlog has an item for
-moving both obligations into the contract.
+the tests do. The transport contract (`include/smply/transport.hpp`) states this
+and the converse, a listener outliving its transport.
 
 The rule extends to callback captures. The destructor completes outstanding
 requests, so a callback runs *during* destruction and everything it refers to
@@ -1234,7 +1233,8 @@ terminal state the machine fills the three fields only known at the end
 (`final_state`, `target_hash`, `final_device_state`); the updater then emits
 `UpdateFinished` with it. So a progress view sees each image's outcome as it is
 decided, and the event and `report()` cannot disagree. (The restart and retry counts live inside
-the upload and are not plumbed out; the roadmap's backlog has the item.)
+the upload and are not plumbed out; issue
+[#41](https://github.com/dtrussel/smply/issues/41) has the item.)
 
 **`upload_skipped` has two sources, and both matter.** The updater's own
 pre-flight check skips a transfer when the slot table it just read already shows

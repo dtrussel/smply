@@ -61,13 +61,15 @@ port adapter has updated a BL54L15 over its console UART.
 
 **Simulator-verified only:** the multi-image update (ADR-0021, ADR-0022) and
 the direct-XIP update (ADR-0025) have run against the simulator and the stub
-device, not yet against a device that exercises them. `docs/roadmap.md` lists
-the bench runs that would close each gap.
+device, not yet against a device that exercises them. Issue
+[#33](https://github.com/dtrussel/smply/issues/33) tracks the
+bench runs that would close each gap.
 
 **Deliberately not done: the 1.0 declaration.** Promising compatibility is a
 decision somebody makes, not a side-effect of the packaging being finished
 ([ADR-0016](docs/decisions/ADR-0016-installed-package-and-versioning.md)).
-Current work and open questions are in [`docs/roadmap.md`](docs/roadmap.md).
+Open work is in [GitHub Issues](https://github.com/dtrussel/smply/issues), and
+open questions are in [`docs/roadmap.md`](docs/roadmap.md).
 
 A whole update, with the application owning the pump and the connection:
 
@@ -202,8 +204,8 @@ modifies the working tree.
 * [`docs/security.md`](docs/security.md) — threat model and trust boundaries.
 * [`docs/dependencies.md`](docs/dependencies.md) — dependency inventory and
   licensing.
-* [`docs/roadmap.md`](docs/roadmap.md) — work in progress, open questions and
-  the backlog.
+* [`docs/roadmap.md`](docs/roadmap.md) — the current state, where the open
+  work is tracked, and the open questions.
 * [`docs/handoff.md`](docs/handoff.md) — how to work on smply, and the standing
   caveats.
 * [`docs/decisions/`](docs/decisions/) — Architecture Decision Records.

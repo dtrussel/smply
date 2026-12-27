@@ -54,7 +54,7 @@ installed.
 
 | Name | Pin | Purpose / licence |
 | --- | --- | --- |
-| mattpocock/skills | `b0618bc436ad893b3c5e84e55fba86586d34a404`, 27 skills in `.claude/skills/` | Engineering workflow skills for Claude Code; MIT, notice in `.claude/skills/THIRD-PARTY-NOTICES.md` |
+| mattpocock/skills | `688f28b1fffc493a91d0d92f4a41ec1a8a853194`, 27 skills in `.claude/skills/` | Engineering workflow skills for Claude Code; MIT, notice in `.claude/skills/THIRD-PARTY-NOTICES.md` |
 | `skills` CLI (vercel-labs/skills) | 1.7.1, run with `npx` only to install or update | Copies the skills and writes `skills-lock.json`; MIT |
 
 ## Hardware bench only (never linked or shipped)
@@ -93,7 +93,7 @@ fixes it, `cbor::Reader::for_each_map_in_array` no longer enters and exits
 elements in place; it peeks, skips with `QCBORDecode_VGetNextConsume()` and
 decodes each element from its own byte range in a child reader
 (`src/cbor/reader.cpp`). The pin is unchanged and ADR-0007 stands. Reporting it
-upstream is in the roadmap's backlog.
+upstream is issue [#63](https://github.com/dtrussel/smply/issues/63).
 
 ## Platform (adapter targets only)
 

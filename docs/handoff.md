@@ -1,17 +1,21 @@
 # Working on smply
 
 How to pick up work, how to finish it, and the standing caveats: rules that are
-true of the code now and have each cost someone time. This file and
-[`roadmap.md`](roadmap.md) are the project's working state. There is no session
-log. The reasoning behind a change goes in its commit message
+true of the code now and have each cost someone time. This file,
+[`roadmap.md`](roadmap.md) and [GitHub Issues](https://github.com/dtrussel/smply/issues)
+are the project's working state. There is no session log. The reasoning behind
+a change goes in its commit message
 ([ADR-0018](decisions/ADR-0018-maintenance-process.md)).
 
 ---
 
 ## Starting
 
-1. **Read [`roadmap.md`](roadmap.md).** "In progress" names the current work.
-   Otherwise, pick an item from the backlog whose "When" has arrived.
+1. **Read [`roadmap.md`](roadmap.md), then pick one issue**: the one you were
+   given, or one labelled `ready-for-agent`. A `deferred` issue is ready only
+   when the **When** in its body has arrived. Assign it before you start, so
+   nobody else takes it ([`agents/issue-tracker.md`](agents/issue-tracker.md)
+   has the commands).
 2. **Read [§ Standing caveats](#standing-caveats)** below.
 3. **Read [`architecture.md`](architecture.md)**, and the sections of
    [`design.md`](design.md) and [`protocol-notes.md`](protocol-notes.md) that
@@ -24,8 +28,8 @@ log. The reasoning behind a change goes in its commit message
 
 ## While working
 
-* **Stay inside the item.** Anything else you find goes into the roadmap's
-  backlog, not into this change. Avoid unrelated refactoring.
+* **Stay inside the issue.** Anything else you find becomes a new issue, not
+  part of this change. Avoid unrelated refactoring.
 * Write tests alongside the implementation, not after.
 * Record newly discovered protocol behaviour in
   [`protocol-notes.md`](protocol-notes.md) **as you find it**.
@@ -45,8 +49,10 @@ log. The reasoning behind a change goes in its commit message
    [`api.md`](api.md) are updated wherever structure, behaviour or signatures
    changed, in the same commit.
 5. New or changed ADRs are written for significant decisions.
-6. [`roadmap.md`](roadmap.md) is updated. Delete finished items and add
-   discovered ones, each with its "When".
+6. The change closes its issue (`Closes #<n>`), and what it discovered is filed
+   as new issues. A `deferred` one says **When**. If the change alters the
+   current state or answers an open question,
+   [`roadmap.md`](roadmap.md) says so.
 7. If you learned something that will bite the next person, add it to the
    standing caveats below. If a caveat stopped being true, delete it.
 8. The Definition of Done in [`quality-gates.md`](quality-gates.md) §12 holds.
@@ -61,11 +67,11 @@ Never drift. If implementation shows that an ADR is wrong:
 3. Write a **new ADR** that supersedes the old one, and set the old one's status
    to `Superseded by ADR-NNNN`. Do not edit the old decision's body.
 4. Update [`architecture.md`](architecture.md) and [`design.md`](design.md).
-5. Update the roadmap.
+5. Update the roadmap, and any issue the decision changes.
 6. *Then* implement.
 
-If the conflict cannot be resolved within the change, stop and record it as an
-open question rather than guessing.
+If the conflict cannot be resolved within the change, stop and record it as a
+`question` issue rather than guessing.
 
 ## Standing caveats
 
