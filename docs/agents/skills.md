@@ -109,7 +109,10 @@ win over its own text:
   directory; anything that must outlive the session still goes into the
   repository;
 * `/improve-codebase-architecture` treats an accepted ADR as settled: a
-  candidate that contradicts one goes through the supersede process.
+  candidate that contradicts one goes through the supersede process;
+* `tdd` seams that the issue names, or that `docs/testing.md` already covers,
+  count as agreed. Ask only when a test needs a new public seam; a subagent
+  reports that to the session that started it.
 
 ## Hook
 
@@ -122,8 +125,8 @@ never rewrites anything, and it checks only the file just edited.
 * Needs `python3` and `clang-format` on `PATH` (`CLANG_FORMAT` overrides the
   binary, as for `tools/format.sh`). Without clang-format it says so and
   skips. CI's format job is the authority; the hook only gets the answer
-  sooner. Use the clang-format major version CI uses (Ubuntu 24.04's, 18), or
-  the two can disagree.
+  sooner. Use the clang-format major version CI uses
+  (`docs/quality-gates.md` §1 records it), or the two can disagree.
 * Native Windows: Claude Code runs hooks with Git Bash when it is installed.
   The Python installer from python.org provides `python`, not `python3`; if
   `python3` is missing the hook fails with a visible, non-blocking error.

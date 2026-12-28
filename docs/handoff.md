@@ -257,11 +257,10 @@ true.
 
 * **A raw tty needs `VMIN = 1`, not 0.** With `VMIN` and `VTIME` both 0, Linux
   answers a read of an empty tty with 0 even under `O_NONBLOCK`, and 0 is also
-  what end of file looks like. The first version of the serial adapter read
-  until "empty", took that 0 for a hang-up, and disconnected after every
-  exchange. Its tests stayed green, because each checked its packets before
-  the spurious disconnect was drained. `tests/serial_port/`'s "an idle link
-  stays up after traffic" is the case that fails without the fix. **A
+  what end of file looks like. An adapter that reads until "empty" takes that
+  0 for a hang-up and disconnects after every exchange, and a test that checks
+  its packets before draining the disconnect stays green. `tests/serial_port/`'s
+  "an idle link stays up after traffic" is the case that catches it. **A
   transport test that never waits after the traffic has not tested the link
   staying up.**
 * **`static_cast<void>` does not discard `write()`'s result in Release.**
@@ -303,10 +302,8 @@ true.
   the `.exe`, which is expected. It is not MSVC: `/W4` still has its own
   opinions (C4505, bitfield narrowing, and C4702, unreachable code: never
   put a `return` after a Catch2 `FAIL()`, which MSVC knows throws).
-* **Read CI after every push, Windows included.** Three pushes of the
-  multi-image work went red on the two Windows jobs over one C4702, and
-  nobody looked until the fourth. Every Linux job was green each time, and
-  nothing local runs MSVC.
+* **Read CI after every push, Windows included.** Nothing local runs MSVC, so
+  a push can be green on every Linux job and red on both Windows ones.
 * **Four directories are outside clang-tidy and cppcheck**:
   `transports/winrt_ble/`, `examples/winrt_ble_dfu/`, `tests/hil/` and
   `transports/serial_port/win32/`. Only the serial adapter's *Win32* half is
@@ -485,16 +482,14 @@ true.
     first connect fails in milliseconds with "no device at that address".
 * **A HIL case that must be heard *during* the run writes with C stdio.**
   `run_hil.py` attaches a JUnit reporter, and Catch2 then captures `std::cout`
-  and releases it when the case ends. The give-up case's HIL-MARK went out on
-  `std::cout` and reached the supervisor as the case finished, so every fault
-  injected on it was late -- a person pulling the cable included -- and it
-  cost an iteration to find. Use `std::fputs` and `std::fflush(stdout)`, as
-  `test_hil_cases.cpp` now does. Anything a case prints for the log alone can
-  stay on `std::cout`.
-* **Never put a comma in a HIL case name.** `run_hil.py` selects a case by
-  name, and Catch2 reads a comma as "or": the case runs nothing and is
-  reported `unavailable`. `run_hil.py` now escapes commas, but the name is
-  also what a person types.
+  and releases it when the case ends. A HIL-MARK written there reaches the
+  supervisor only as the case finishes, so every fault injected on it is late,
+  a person pulling the cable included. Use `std::fputs` and
+  `std::fflush(stdout)`, as `test_hil_cases.cpp` does. Anything a case prints
+  for the log alone can stay on `std::cout`.
+* **Never put a comma in a HIL case name.** Catch2 reads a comma in a test
+  name as "or". `run_hil.py` escapes it, but the name is also what a person
+  types, and typed as written it does not select the case.
 * **Read `tests/hil/README.md` before touching the board.**
   * The NUCLEO-WB55RG's Bluetooth controller runs on a second core, whose
     firmware Zephyr does not build.
@@ -507,8 +502,8 @@ true.
   bench".** A supervisor must never turn that into a pass or a fail.
 * **HCI capture on the bench is unsolved.** `tests/hil/README.md` says how far
   it got. A capture that is listening is not one that is recording: BTVS can
-  produce a valid pcapng with zero packets. So `tools/hci_capture.py` gates on
-  `capinfos` and reports `empty` as its own outcome.
+  produce a valid pcapng with zero packets. So `tests/hil/tools/hci_capture.py`
+  gates on `capinfos` and reports `empty` as its own outcome.
 * **On the Windows bench, run the Linux gates from an LF clone inside WSL.**
   * The working tree is CRLF (`core.autocrlf=true`), so the shell scripts fail
     there with `'bash\r': No such file or directory`. A
@@ -521,7 +516,7 @@ true.
     `build/linux-clang/_deps/`**: `lint.sh` looks for Catch2 there, and
     without it cppcheck reports a `syntaxError` at the first `TEST_CASE`, which
     looks like a real defect.
-  * The WSL image now has clang, clang-tidy and cppcheck, so `linux-clang` and
+  * The WSL image has clang, clang-tidy and cppcheck, so `linux-clang` and
     `linux-clang-asan-ubsan` run locally. It has no `gcovr`, so enforced
     coverage stays with CI.
   * A command passed from PowerShell to `wsl -e bash -c` loses its `|`s; put

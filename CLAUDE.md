@@ -35,9 +35,12 @@ earlier work learned the hard way. This file is only the short version.
    (`include/smply/util/`, `src/util/`) is a mutex and a queue, shipped as a
    separate target that adapters opt into and `libsmply` never links
    ([ADR-0004](docs/decisions/ADR-0004-threading-model.md),
-   [`architecture.md`](docs/architecture.md) §5). The only other mention of a
-   thread under `src/` is the debug-only client-context assertion, compiled out
-   in release.
+   [`architecture.md`](docs/architecture.md) §5). `smply::DispatcherWait`
+   (`include/smply/run/`, `src/run/`), which reads the steady clock and blocks
+   on a condition variable, is separate in the same way, in `smply::run`
+   ([ADR-0027](docs/decisions/ADR-0027-one-pump-and-the-installed-update-run.md)).
+   The only mention of a thread in `libsmply` itself is the debug-only
+   client-context assertion, compiled out in release.
 8. **Finish with the checklist** in [`docs/handoff.md`](docs/handoff.md). Put
    the reasoning in the commit message. There is no session log.
 
@@ -96,7 +99,10 @@ Shared skills from mattpocock/skills are vendored in `.claude/skills/`;
 [`docs/agents/skills.md`](docs/agents/skills.md) lists them, what each is for,
 and how they are updated. They were written for `GLOSSARY.md`
 and `docs/adr/`. **Where a skill's text and these files disagree, these
-files win.**
+files win.** Before following a skill, read that file's § "Where the skills'
+assumptions differ from this project": it says where `prototype` code goes,
+which env file a `wizard` writes, and the other places a skill's own text does
+not apply here.
 
 ### Issue tracker
 

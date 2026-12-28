@@ -93,3 +93,7 @@ Before merging a ticket into the integration branch, run the finishing
 checklist in [`../handoff.md`](../handoff.md) on the merged result. The pull
 request closes the spec and its tickets, with one `Closes #<n>` for each; open
 one only when the user asks for it.
+
+Start an implementer subagent for a ticket that is sizeable and independent of
+the others in progress. Do small tickets, merges and small fixes directly in
+the main session, whatever the skill says about delegating all of them.

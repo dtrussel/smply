@@ -9,9 +9,11 @@ paths:
 
 # Library and adapter code
 
-Before changing code here, read the part of `docs/design.md` whose heading
-names the file's directory (each section is titled with its paths), and its
-§11 robustness checklist. `docs/security.md` lists the threats (`T<n>`) that
+Before changing code here, read the section of `docs/design.md` that covers
+it, and its §11 robustness checklist. Most headings name their paths; the
+management groups are §5 and the transport contract is §9. For code with no
+section there, `docs/architecture.md` §10 says what each directory is.
+`docs/security.md` lists the threats (`T<n>`) that
 device-supplied data is bounded against; cite them rather than restating.
 
 * A change under `include/smply/`, `src/smp/`, `src/dfu/` or `src/groups/`
